@@ -72,6 +72,8 @@ body.zablokowany #shell, body.zablokowany #appK, body.zablokowany #appR { displa
 body.ladowanie #appK, body.ladowanie #appR { display:none !important; }
 .uz-tab td, .uz-tab th { padding:4px 10px 4px 0; text-align:left; }
 @media print {
+  /* na wydruku tylko program – bez elementów wstawianych przez rozszerzenia przeglądarki, okienka Google itp. */
+  html > *:not(head):not(body), body > *:not(#appK):not(#appR) { display:none !important; }
   #shell, #powitanie { display:none !important; }
   #appK { page: ksiega; }
   #appR #print { page: rapkas; }
