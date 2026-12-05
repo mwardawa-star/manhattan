@@ -24,6 +24,10 @@ Bazy to te same pliki SQLite co wcześniej: `Księga udziałów/ksiega.sqlite` i
 
 Na laptopie, w Edge albo Chrome: zaloguj się kontem Google, kliknij **„Przenieś dane z laptopa na Dysk Google”** i wskaż folder `D:\MegaSync\Manhattan\Dokumenty`. Program skopiuje obie bazy, plik dla Worda i faktury PDF. W folderze `Program Manhattan` na MEGA zostawi plik „DANE PRZENIESIONE NA DYSK GOOGLE.txt”. Od tej chwili nie używaj już starej wersji z MEGA.
 
+## Podpis na raporcie kasowym (od 5.12.2026)
+
+Ustawienia → **Kasa i nominały** → „Mój podpis” → **Wgraj podpis…** (PNG lub JPG). Program sam usuwa jasne tło, przycina obraz i zapisuje go w bazie kasy (`rapkas.sqlite`, tabela `ustawienia`, klucze `podpis_img` i `podpis_raport`), czyli na Dysku Google. Obraz podpisu nie trafia do tego repozytorium. Na ekranie raportu kasowego obok przycisku drukowania jest pole „z moim podpisem”. Gdy jest zaznaczone, podpis drukuje się w polu „sporządził”.
+
 ## Zapomniane hasło do programu
 
 Inny użytkownik może nadać nowe hasło w Ustawieniach. Jeśli nikt nie pamięta hasła, trzeba usunąć wpis `uzytkownicy` z tabeli `ustawienia` w pliku `ksiega.sqlite` na Dysku Google, np. z pomocą Claude. Program otworzy się wtedy bez hasła (logowanie Google zostaje).
