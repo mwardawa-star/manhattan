@@ -28,6 +28,16 @@ Na laptopie, w Edge albo Chrome: zaloguj się kontem Google, kliknij **„Przeni
 
 Ustawienia → **Kasa i nominały** → „Mój podpis” → **Wgraj podpis…** (PNG lub JPG). Program sam usuwa jasne tło, przycina obraz i zapisuje go w bazie kasy (`rapkas.sqlite`, tabela `ustawienia`, klucze `podpis_img` i `podpis_raport`), czyli na Dysku Google. Obraz podpisu nie trafia do tego repozytorium. Na ekranie raportu kasowego obok przycisku drukowania jest pole „z moim podpisem”. Gdy jest zaznaczone, podpis drukuje się w polu „sporządził”.
 
+## Formularz „Raport dobowy” dla wiceprezesa (od 6.12.2026)
+
+Strona na iPhone'a: **https://mwardawa-star.github.io/manhattan/raport.html** (Safari → Udostępnij → „Do ekranu początkowego”, ikona „Raport dobowy”).
+
+- Logowanie tym samym kontem Google co program. Formularz **nie zmienia bazy kasy**: tylko ją odczytuje (nominały, numery RFD) i zapisuje plik `RFD <nr>.json` w folderze `RapKas/Od wiceprezesa` na Dysku Google.
+- Wiceprezes wpisuje datę, numer raportu dobowego (podpowiada się następny), kwotę z raportu i nominały (banknoty i monety osobno, przyciski −/+). Na dole widać na bieżąco: zgadza się / brakuje / nadwyżka. Numer, który już jest w kasie, jest odrzucany. Wpisane dane zostają w formularzu, nawet gdy zamknie aplikację przed wysłaniem.
+- Po wysłaniu przycisk **„Wyślij SMS do prezesa”** otwiera Wiadomości z gotowym tekstem. Numer telefonu ustawia się w programie: Ustawienia → „Mój telefon – SMS z formularza wiceprezesa” (zapisany w bazie kasy, nie w tym repozytorium).
+- W programie, na ekranie Raport kasowy, pojawia się pasek **„📱 Raporty dobowe z telefonu do zatwierdzenia”**. „Wpisz do kasy” otwiera zwykły formularz RFD z danymi z telefonu (można poprawić), a po zapisaniu plik trafia do `Od wiceprezesa/zatwierdzone`. „Odrzuć” przenosi plik do kosza Dysku Google.
+- Logowanie z formularza wraca przez stronę główną programu (to jedyny adres zarejestrowany w Google Cloud), która od razu odsyła z powrotem do formularza (`dysk.js`, `manhattan_wroc`).
+
 ## Zapomniane hasło do programu
 
 Inny użytkownik może nadać nowe hasło w Ustawieniach. Jeśli nikt nie pamięta hasła, trzeba usunąć wpis `uzytkownicy` z tabeli `ustawienia` w pliku `ksiega.sqlite` na Dysku Google, np. z pomocą Claude. Program otworzy się wtedy bez hasła (logowanie Google zostaje).

@@ -1,0 +1,13 @@
+{
+  "name": "Raport dobowy – Manhattan",
+  "short_name": "Raport dobowy",
+  "start_url": "raport.html",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#15181c",
+  "theme_color": "#15181c",
+  "icons": [
+    {"src": "ikona-raport-192.png", "sizes": "192x192", "type": "image/png"},
+    {"src": "ikona-raport-512.png", "sizes": "512x512", "type": "image/png"}
+  ]
+}

@@ -31,20 +31,32 @@ function zapiszToken(t, sek) {
 }
 try { const z = JSON.parse(localStorage.getItem(K_TOKEN) || 'null'); if (z && z.w > Date.now() + 120000) { token = z.t; wygasa = z.w; } } catch {}
 // powrót z Google (adres strony kończy się na #access_token=… albo #error=…)
+// Logowanie zawsze wraca na stronę główną programu (tylko ten adres jest zarejestrowany w Google Cloud).
+// Jeśli logowanie zaczęło się na innej stronie programu (np. raport.html – formularz wiceprezesa),
+// po zapisaniu klucza wracamy tam (sessionStorage „manhattan_wroc”).
+let wracam = false;
 (function powrot() {
   const h = new URLSearchParams(location.hash.slice(1));
   if (!h.has('access_token') && !h.has('error')) return;
   let stan = ''; try { stan = sessionStorage.getItem(K_STAN) || ''; sessionStorage.removeItem(K_STAN); } catch {}
+  let wroc = ''; try { wroc = sessionStorage.getItem('manhattan_wroc') || ''; sessionStorage.removeItem('manhattan_wroc'); } catch {}
   history.replaceState(null, '', location.pathname + location.search);       // klucz nie zostaje w pasku adresu
-  if (!stan || h.get('state') !== stan) { bladPowrotu = 'zly_stan'; return; }
-  if (h.get('error')) { bladPowrotu = h.get('error'); return; }
-  if (!(h.get('scope') || '').split(' ').includes(ZAKRES)) { bladPowrotu = 'brak_zgody'; return; }
-  zapiszToken(h.get('access_token'), h.get('expires_in'));
+  (() => {
+    if (!stan || h.get('state') !== stan) { bladPowrotu = 'zly_stan'; return; }
+    if (h.get('error')) { bladPowrotu = h.get('error'); return; }
+    if (!(h.get('scope') || '').split(' ').includes(ZAKRES)) { bladPowrotu = 'brak_zgody'; return; }
+    zapiszToken(h.get('access_token'), h.get('expires_in'));
+  })();
+  const baza = location.origin + location.pathname.replace(/[^/]*$/, '');
+  if (wroc && wroc.startsWith(baza) && wroc.split('?')[0] !== location.origin + location.pathname) {
+    wracam = true;
+    location.replace(wroc.split('?')[0] + (bladPowrotu ? '?blad=' + encodeURIComponent(bladPowrotu) : ''));
+  }
 })();
 const adresPowrotu = () => CFG.adresPowrotu || (location.origin + location.pathname.replace(/index\.html$/, ''));
 function przekieruj(cicho) {
   const stan = Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, '0')).join('');
-  try { sessionStorage.setItem(K_STAN, stan); } catch {}
+  try { sessionStorage.setItem(K_STAN, stan); if (CFG.wrocDo) sessionStorage.setItem('manhattan_wroc', CFG.wrocDo); } catch {}
   const p = new URLSearchParams({client_id: CFG.clientId, redirect_uri: adresPowrotu(), response_type: 'token', scope: ZAKRES, include_granted_scopes: 'true', state: stan});
   let konto = ''; try { konto = localStorage.getItem(K_KONTO) || ''; } catch {}
   if (konto) p.set('login_hint', konto);
@@ -87,6 +99,7 @@ function popros(prompt) {
 // auto = true: przy otwarciu programu – po cichu (bez klikania), o ile wcześniej już się logowano na tym urządzeniu
 // auto = false: kliknięty przycisk „Zaloguj kontem Google”
 async function zaloguj(auto) {
+  if (wracam) return new Promise(() => {});        // strona i tak zaraz przechodzi z powrotem do formularza
   if (!CFG.clientId) throw new Error('Brak identyfikatora logowania Google (config.js → clientId).');
   if (token && wygasa > Date.now() + 120000) return token;
   if (auto) {

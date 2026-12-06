@@ -2519,6 +2519,7 @@ function viewKasa() {
     <button class="b sec" data-new="INNY_ROZCHOD">+ Inny rozchód</button>
     <button class="b sec" data-new="INNY_PRZYCHOD">+ Inny przychód</button>
   </div>
+  <div id="zTel"></div>
   <div class="tiles">
     <div class="tile"><div class="l">Z przeniesienia (stan na początek)</div><div class="v">${zl(pocz)}</div></div>
     <div class="tile"><div class="l">Przychód w miesiącu</div><div class="v">${zl(prz)}</div></div>
@@ -2550,6 +2551,81 @@ function viewKasa() {
   ROOT.querySelectorAll('[data-pr]').forEach(b => b.onclick = () => drukujKPKW(+b.dataset.pr));
   const rz = $('#rozmiana'); if (rz) rz.onclick = () => formRozmiana();
   const pl = $('#przelicz'); if (pl) pl.onclick = () => formPrzeliczenie();
+  pokazTelefon();
+}
+
+/* =====================================================================
+   RAPORTY DOBOWE Z TELEFONU (formularz wiceprezesa: raport.html)
+   Formularz nie zmienia bazy kasy – zapisuje plik „RFD <nr>.json” w folderze
+   RapKas/Od wiceprezesa. Tutaj prezes zatwierdza go (→ zwykła pozycja RFD z nominałami)
+   albo odrzuca. Zatwierdzone pliki trafiają do podfolderu „zatwierdzone”.
+   ===================================================================== */
+const TEL_DIR = 'Od wiceprezesa';
+let telCache = { t:0, lista:[] };
+async function raportyZTelefonu(swieze) {
+  if (!dirHandle) return [];
+  if (!swieze && Date.now() - telCache.t < 60000) return telCache.lista;
+  const lista = [];
+  try {
+    const d = await dirHandle.getDirectoryHandle(TEL_DIR);
+    for await (const [n, h] of d.entries()) {
+      if (h.kind !== 'file' || !/^RFD .*\.json$/i.test(n)) continue;
+      try { const j = JSON.parse(await (await h.getFile()).text()); lista.push({ ...j, plik:n }); } catch {}
+    }
+  } catch {}
+  lista.sort((a, b) => (+a.numer || 0) - (+b.numer || 0));
+  telCache = { t:Date.now(), lista };
+  return lista;
+}
+async function pokazTelefon(swieze) {
+  const box = $('#zTel'); if (!box) return;
+  const lista = await raportyZTelefonu(swieze);
+  if (!$('#zTel')) return;
+  box.innerHTML = lista.length ? `<div class="card" style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;border-color:#d6a72b">
+    <b>📱 Raporty dobowe z telefonu do zatwierdzenia: ${lista.length}</b><span class="muted">${lista.map(r => 'RFD ' + esc(r.numer)).join(', ')}</span>
+    <span style="flex:1"></span><button class="b" id="telPokaz">Pokaż i zatwierdź</button></div>` : '';
+  const b = $('#telPokaz'); if (b) b.onclick = () => oknoTelefon();
+}
+async function oknoTelefon() {
+  const lista = await raportyZTelefonu(true);
+  if (!lista.length) { closeDlg(); show('kasa'); return; }
+  const typy = Object.fromEntries(q('SELECT grosze, typ FROM nominaly').map(r => [r.grosze, r.typ]));
+  const opis = r => { const nom = r.nominaly || {}; let s = 0;
+    const czesc = typ => Object.entries(nom).filter(([g]) => (typy[g] || 'moneta') === typ).sort((a, b) => b[0] - a[0]).map(([g, n]) => { s += g * n; return `${n}×${nomLabel(+g)}`; }).join(', ');
+    const b = czesc('banknot'), m = czesc('moneta'), suma = r2(s / 100), zg = Math.abs(suma - r.kwota) < 0.005;
+    const zajety = numerZajety('RFD', String(r.numer), +String(r.data).slice(0, 4), 0);
+    return `<tr><td><b>RFD ${esc(r.numer)}</b><br><span class="muted">${fmtDate(r.data)}</span></td><td class="num"><b>${zl(r.kwota)}</b></td>
+      <td>${b ? 'Banknoty: ' + b + '<br>' : ''}${m ? 'Monety: ' + m + '<br>' : ''}${Object.keys(nom).length ? `<span style="color:${zg ? '#3fb950' : '#f0625a'}">${zg ? '✓ nominały się zgadzają' : `nominały ${zl(suma)} – różnica ${zl(r2(suma - r.kwota))}`}</span>` : '<span class="muted">bez nominałów</span>'}
+      ${zajety ? `<br><span style="color:#f0625a">RFD ${esc(r.numer)} jest już w kasie (${fmtDate(zajety.data)})</span>` : ''}
+      <br><span class="muted">wysłano ${r.kiedy ? new Date(r.kiedy).toLocaleString('pl-PL', {day:'numeric', month:'numeric', hour:'2-digit', minute:'2-digit'}) : ''}</span></td>
+      <td class="act" style="white-space:nowrap"><button class="b sm" data-tz="${esc(r.plik)}">Wpisz do kasy</button> <button class="b del sm" data-to="${esc(r.plik)}">Odrzuć</button></td></tr>`; };
+  dlg('Raporty dobowe z telefonu', `<p class="muted">„Wpisz do kasy” otwiera zwykły formularz RFD z danymi z telefonu – możesz je poprawić przed zapisaniem.</p>
+    <table class="grid"><tbody>${lista.map(opis).join('')}</tbody></table>`, [['Zamknij', 'sec', () => { closeDlg(); pokazTelefon(true); }]]);
+  const znajdz = n => lista.find(r => r.plik === n);
+  ROOT.querySelectorAll('[data-tz]').forEach(b => b.onclick = () => {
+    const r = znajdz(b.dataset.tz);
+    formWpis({ rodzaj:'RFD', data:r.data, numer:String(r.numer), przychod:r.kwota, nom:r.nominaly || {} }, { after: async () => {
+      await odlozRaportZTelefonu(r.plik, true); const reszta = await raportyZTelefonu(true);
+      if (reszta.length) oknoTelefon(); else show('kasa'); } });
+  });
+  ROOT.querySelectorAll('[data-to]').forEach(b => b.onclick = async () => {
+    const r = znajdz(b.dataset.to);
+    if (!confirm(`Odrzucić raport RFD ${r.numer} z ${fmtDate(r.data)} na ${zl(r.kwota)}?\nPlik trafi do kosza Dysku Google (do odzyskania przez 30 dni).`)) return;
+    await odlozRaportZTelefonu(r.plik, false); oknoTelefon();
+  });
+}
+async function odlozRaportZTelefonu(plik, zatwierdzony) {
+  try {
+    const d = await dirHandle.getDirectoryHandle(TEL_DIR);
+    if (zatwierdzony) {
+      const tresc = await (await d.getFileHandle(plik)).getFile();
+      const z = await d.getDirectoryHandle('zatwierdzone', { create:true });
+      const nowa = plik.replace(/\.json$/i, '') + ` (zatw. ${today()}).json`;
+      const w = await (await z.getFileHandle(nowa, { create:true })).createWritable(); await w.write(tresc); await w.close();
+    }
+    await d.removeEntry(plik);
+  } catch (e) { alert('Nie udało się przenieść pliku z telefonu: ' + e.message); }
+  telCache.t = 0;
 }
 
 function panelNominalow(rows, s, limit, tytul) {
@@ -2621,7 +2697,7 @@ function formWpis(w, opts = {}) {
   const kwota = w.przychod || w.rozchod || '';
   const fakt = w.id ? fakturyWpisu(w.id).map(f => f.faktura_nr).join('; ') : (w.faktury || '');
   const ruchy = w.id ? q('SELECT grosze, sum(ilosc) n FROM ruchy_nominalow WHERE wpis_id=? GROUP BY grosze', [w.id]) : [];
-  const start = Object.fromEntries(ruchy.map(r => [r.grosze, Math.abs(r.n)]));
+  const start = w.nom ? { ...w.nom } : Object.fromEntries(ruchy.map(r => [r.grosze, Math.abs(r.n)]));   // w.nom: nominały z formularza wiceprezesa
   const tytulDom = w.tytul ?? ({ RFD:'opłata eksploatacyjna', WPLATOMAT:'wpłata wpłatomacie' }[w.rodzaj] || '');
   const zDok = ['KP', 'KW'].includes(w.rodzaj);
   // przy rozchodzie: ile sztuk każdego nominału jest w kasie (przy edycji doliczamy to, co ta pozycja już wydała)
@@ -3152,7 +3228,8 @@ function htmlProtokol(I) {
    ===================================================================== */
 function viewUstawienia() {
   const pola = [['firma_nazwa', 'Nazwa spółki'], ['firma_adres', 'Adres (kod miasto, ulica)'], ['firma_nip', 'NIP'], ['firma_regon', 'REGON'],
-    ['wystawil', 'Wystawił (na KP/KW)'], ['pozycji_na_strone', 'Pozycji na stronę raportu'], ['limit_banknotow', 'Limit banknotów we wpłatomacie']];
+    ['wystawil', 'Wystawił (na KP/KW)'], ['pozycji_na_strone', 'Pozycji na stronę raportu'], ['limit_banknotow', 'Limit banknotów we wpłatomacie'],
+    ['sms_telefon', 'Mój telefon – SMS z formularza wiceprezesa']];
   const nom = q('SELECT * FROM nominaly ORDER BY grosze DESC');
   const imp = setting('import') ? JSON.parse(setting('import')) : null;
   $('#view').innerHTML = `<div class="bar"><h2>Ustawienia</h2></div>
