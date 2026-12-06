@@ -65,7 +65,7 @@ h2 { font-size:16px; margin:0 0 8px; color:var(--txt2); font-weight:600; text-tr
 .podsum { font-variant-numeric:tabular-nums; }
 .podsum div { display:flex; justify-content:space-between; padding:3px 0; }
 .foto { display:flex; gap:12px; align-items:center; }
-.foto img { width:96px; height:128px; object-fit:cover; border-radius:8px; border:1px solid var(--brd); background:var(--pan2); }
+.foto img { width:96px; height:128px; object-fit:contain; background:#fff !important; border-radius:8px; border:1px solid var(--brd); background:var(--pan2); }
 .foto .btn { flex:1; }
 .karta.brak { border-color:var(--bad); }
 .wyslane { font-size:14px; color:var(--txt2); }
@@ -95,7 +95,7 @@ h2 { font-size:16px; margin:0 0 8px; color:var(--txt2); font-weight:600; text-tr
   <div class="karta" id="kFoto"><h2>Zdjęcie raportu dobowego (obowiązkowe)</h2>
     <div class="foto"><img id="fotoPodgl" class="hidden" alt="zdjęcie raportu">
       <label class="btn sec" id="fotoBtn">📷 Zrób zdjęcie<input type="file" id="fFoto" accept="image/*" capture="environment" hidden></label></div>
-    <p class="sub" style="margin:8px 0 0">Cały wydruk raportu, ostro i czytelnie. Zdjęcie zostaje w archiwum skanów (dla kontroli skarbowej).</p>
+    <p class="sub" style="margin:8px 0 0">Cały wydruk raportu na ciemniejszym tle, ostro i czytelnie. Zdjęcie zamieni się w czarno-biały skan i zapisze jako PDF w archiwum (dla kontroli skarbowej).</p>
   </div>
   <div class="karta"><h2>Banknoty</h2><div id="gBank"></div><div class="razem"><span id="nBank">0 szt.</span><span id="sBank">0,00 zł</span></div></div>
   <div class="karta"><h2>Monety</h2><div id="gMon"></div><div class="razem"><span id="nMon">0 szt.</span><span id="sMon">0,00 zł</span></div></div>
@@ -134,9 +134,9 @@ function today() { const d = new Date(), p = n => String(n).padStart(2, '0'); re
 function fmtDate(iso) { const m = /^(\d{4})-(\d\d)-(\d\d)/.exec(iso || ''); return m ? `${+m[3]}.${m[2]}.${m[1]}` : iso; }
 const K_SZKIC = 'manhattan_raport_szkic';
 const FOLDER_TEL = 'Z telefonu';
-const FOLDER_SKANY = 'Raporty dobowe – skany';   // RapKas/Raporty dobowe – skany/<rok>/RFD <nr> z <data raportu>.jpg
+const FOLDER_SKANY = 'Raporty dobowe – skany';   // RapKas/Raporty dobowe – skany/<rok>/RFD <nr> z <data raportu>.pdf
 const K_FOTO = 'manhattan_raport_foto';
-let foto = null;            // zdjęcie raportu jako data:image/jpeg (zmniejszone)
+let foto = null;            // zdjęcie raportu po „skanowaniu” (czarno-białe), data:image/jpeg
 let dirRk = null;
 
 let NOM = [];               // [{grosze, typ}]
@@ -210,7 +210,7 @@ function pokazFormularz() {
   try { ustawFoto(localStorage.getItem(K_FOTO)); } catch { ustawFoto(null); }
   $('fFoto').onchange = async e => {
     const f = e.target.files[0]; e.target.value = ''; if (!f) return;
-    $('fotoBtn').firstChild.textContent = 'Przygotowuję zdjęcie…';
+    $('fotoBtn').firstChild.textContent = 'Robię skan…';
     try { ustawFoto(await zmniejsz(f)); } catch (err) { ustawFoto(foto); blad('Nie udało się wczytać zdjęcia: ' + err.message); }
   };
   $('ekLog').classList.add('hidden'); $('ekOk').classList.add('hidden');
@@ -252,7 +252,9 @@ function ustawFoto(d) {
   $('kFoto').classList.remove('brak'); if (foto) $('blad').classList.add('hidden');
   try { if (foto) localStorage.setItem(K_FOTO, foto); else localStorage.removeItem(K_FOTO); } catch {}
 }
-// zdjęcie z aparatu (kilka MB) → JPEG maks. 2000 px dłuższego boku: czytelny, a mały (ok. 300–600 kB)
+// zdjęcie z aparatu → „skan”: maks. 2000 px dłuższego boku, odcienie szarości, potem progowanie adaptacyjne
+// (każdy piksel porównany ze średnią jasnością swojego otoczenia) – tak jak programy do skanowania:
+// papier robi się biały, druk czarny, cienie i nierówne światło znikają.
 function zmniejsz(plik) {
   return new Promise((ok, zle) => {
     const url = URL.createObjectURL(plik), im = new Image();
@@ -261,13 +263,77 @@ function zmniejsz(plik) {
       URL.revokeObjectURL(url);
       const sk = Math.min(1, 2000 / Math.max(im.naturalWidth, im.naturalHeight));
       const c = document.createElement('canvas'); c.width = Math.round(im.naturalWidth * sk); c.height = Math.round(im.naturalHeight * sk);
-      c.getContext('2d').drawImage(im, 0, 0, c.width, c.height);
-      ok(c.toDataURL('image/jpeg', 0.82));
+      const x = c.getContext('2d'); x.drawImage(im, 0, 0, c.width, c.height);
+      const [cx, cy, cw, ch] = kartka(x.getImageData(0, 0, c.width, c.height).data, c.width, c.height);
+      const c2 = document.createElement('canvas'); c2.width = cw; c2.height = ch;
+      const x2 = c2.getContext('2d'); x2.drawImage(c, cx, cy, cw, ch, 0, 0, cw, ch);
+      const d = x2.getImageData(0, 0, cw, ch); skanuj(d.data, cw, ch); x2.putImageData(d, 0, 0);
+      ok(c2.toDataURL('image/jpeg', 0.9));
     };
     im.src = url;
   });
 }
-const nazwaSkanu = (nr, data) => `RFD ${nr} z ${data}.jpg`;
+// przycięcie do kartki: jasny papier na ciemniejszym tle (próg Otsu, wiersze i kolumny w większości jasne).
+// Gdy kartka zajmuje prawie całe zdjęcie albo nie da się jej znaleźć – bez przycinania.
+function kartka(p, w, h) {
+  const n = w * h, hist = new Float64Array(256), sz = new Uint8Array(n);
+  for (let i = 0, j = 0; i < n; i++, j += 4) { const v = (0.299 * p[j] + 0.587 * p[j + 1] + 0.114 * p[j + 2]) | 0; sz[i] = v; hist[v]++; }
+  let sum = 0; for (let i = 0; i < 256; i++) sum += i * hist[i];
+  let sB = 0, wB = 0, best = 0, prog = 128;
+  for (let t = 0; t < 256; t++) { wB += hist[t]; if (!wB) continue; const wF = n - wB; if (!wF) break; sB += t * hist[t];
+    const mB = sB / wB, mF = (sum - sB) / wF, v = wB * wF * (mB - mF) ** 2; if (v > best) { best = v; prog = t; } }
+  const kol = new Uint32Array(w), wie = new Uint32Array(h);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (sz[y * w + x] > prog) { kol[x]++; wie[y]++; }
+  const zakres = (a, dl, ile) => { let o = 0, d = a.length - 1; while (o < a.length && a[o] < dl * ile) o++; while (d > o && a[d] < dl * ile) d--; return [o, d]; };
+  const [x0, x1] = zakres(kol, h, 0.25), [y0, y1] = zakres(wie, w, 0.25);
+  const cw = x1 - x0 + 1, ch = y1 - y0 + 1;
+  if (cw < w * 0.15 || ch < h * 0.15 || cw * ch > w * h * 0.92) return [0, 0, w, h];
+  const m = Math.round(Math.min(cw, ch) * 0.015);            // odrobinę do środka – bez ciemnej krawędzi tła
+  return [x0 + m, y0 + m, Math.max(1, cw - 2 * m), Math.max(1, ch - 2 * m)];
+}
+function skanuj(p, w, h) {
+  const n = w * h, sz = new Float32Array(n);
+  for (let i = 0, j = 0; i < n; i++, j += 4) sz[i] = 0.299 * p[j] + 0.587 * p[j + 1] + 0.114 * p[j + 2];
+  const W = w + 1, I = new Float64Array(W * (h + 1));            // obraz całkowy – średnia dowolnego prostokąta w stałym czasie
+  for (let y = 0; y < h; y++) { let r = 0; for (let xx = 0; xx < w; xx++) { r += sz[y * w + xx]; I[(y + 1) * W + xx + 1] = I[y * W + xx + 1] + r; } }
+  const s2 = Math.max(8, Math.round(Math.min(w, h) / 16)), T = 0.13;
+  for (let y = 0; y < h; y++) {
+    const y0 = Math.max(0, y - s2), y1 = Math.min(h, y + s2 + 1);
+    for (let xx = 0; xx < w; xx++) {
+      const x0 = Math.max(0, xx - s2), x1 = Math.min(w, xx + s2 + 1);
+      const suma = I[y1 * W + x1] - I[y0 * W + x1] - I[y1 * W + x0] + I[y0 * W + x0], ile = (x1 - x0) * (y1 - y0);
+      const v = sz[y * w + xx] * ile <= suma * (1 - T) ? 0 : 255, j = (y * w + xx) * 4;
+      p[j] = p[j + 1] = p[j + 2] = v;
+    }
+  }
+}
+// PDF z jednym obrazem (JPEG wstawiony bez przekodowania), strona w rozmiarze skanu przy 200 dpi
+async function pdfZeSkanu(dataUrl, tytul) {
+  const im = new Image(); await new Promise((ok, zle) => { im.onload = ok; im.onerror = () => zle(new Error('zły obraz')); im.src = dataUrl; });
+  const jpg = Uint8Array.from(atob(dataUrl.split(',')[1]), c => c.charCodeAt(0));
+  const w = im.naturalWidth, h = im.naturalHeight, pw = (w / 200 * 72).toFixed(2), ph = (h / 200 * 72).toFixed(2);
+  const d = new Date(), p2 = v => String(v).padStart(2, '0');
+  const tz = -d.getTimezoneOffset(), tzs = `${tz >= 0 ? '+' : '-'}${p2(Math.floor(Math.abs(tz) / 60))}'${p2(Math.abs(tz) % 60)}'`;
+  const kiedy = `D:${d.getFullYear()}${p2(d.getMonth() + 1)}${p2(d.getDate())}${p2(d.getHours())}${p2(d.getMinutes())}${p2(d.getSeconds())}${tzs}`;
+  const tresc = `q ${pw} 0 0 ${ph} 0 0 cm /Im0 Do Q`;
+  const ascii = t => t.normalize('NFD').replace(/[^\x20-\x7e]/g, '').replace(/[()\\]/g, '');
+  const czesci = [], ofs = []; let dl = 0;
+  const dodaj = x => { const b = typeof x === 'string' ? new TextEncoder().encode(x) : x; czesci.push(b); dl += b.length; };
+  const obiekt = (nr, t) => { ofs[nr] = dl; dodaj(`${nr} 0 obj\n${t}\nendobj\n`); };
+  dodaj('%PDF-1.4\n%\xe2\xe3\xcf\xd3\n');
+  obiekt(1, '<< /Type /Catalog /Pages 2 0 R >>');
+  obiekt(2, '<< /Type /Pages /Kids [3 0 R] /Count 1 >>');
+  obiekt(3, `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${pw} ${ph}] /Resources << /XObject << /Im0 4 0 R >> >> /Contents 5 0 R >>`);
+  ofs[4] = dl; dodaj(`4 0 obj\n<< /Type /XObject /Subtype /Image /Width ${w} /Height ${h} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${jpg.length} >>\nstream\n`);
+  dodaj(jpg); dodaj('\nendstream\nendobj\n');
+  obiekt(5, `<< /Length ${tresc.length} >>\nstream\n${tresc}\nendstream`);
+  obiekt(6, `<< /Title (${ascii(tytul)}) /Producer (Program Manhattan - Raport dobowy) /CreationDate (${kiedy}) >>`);
+  const xref = dl;
+  dodaj(`xref\n0 7\n0000000000 65535 f \n${[1, 2, 3, 4, 5, 6].map(i => String(ofs[i]).padStart(10, '0') + ' 00000 n \n').join('')}`);
+  dodaj(`trailer\n<< /Size 7 /Root 1 0 R /Info 6 0 R >>\nstartxref\n${xref}\n%%EOF\n`);
+  return new Blob(czesci, {type: 'application/pdf'});
+}
+const nazwaSkanu = (nr, data) => `RFD ${nr} z ${data}.pdf`;
 
 /* ---------- wysyłanie ---------- */
 $('btnWyslij').onclick = async () => {
@@ -285,12 +351,12 @@ $('btnWyslij').onclick = async () => {
   if (CZEKAJACE.has(nr) && !confirm(`RFD ${nr} był już wysłany i czeka na zatwierdzenie. Zastąpić go tym raportem?`)) return;
   const btn = $('btnWyslij'); btn.disabled = true; btn.textContent = 'Wysyłam…';
   try {
-    // 1. zdjęcie do archiwum skanów: RapKas/Raporty dobowe – skany/<rok>/RFD <nr> z <data raportu>.jpg
+    // 1. zdjęcie do archiwum skanów: RapKas/Raporty dobowe – skany/<rok>/RFD <nr> z <data raportu>.pdf
     const rok = data.slice(0, 4), skan = nazwaSkanu(nr, data);
     const dSk = await (await dirRk.getDirectoryHandle(FOLDER_SKANY, {create: true})).getDirectoryHandle(rok, {create: true});
-    const bin = Uint8Array.from(atob(foto.split(',')[1]), c => c.charCodeAt(0));
+    const pdf = await pdfZeSkanu(foto, `Raport dobowy RFD ${nr} z ${data}`);
     const wf = await (await dSk.getFileHandle(skan, {create: true})).createWritable();
-    await wf.write(new Blob([bin], {type: 'image/jpeg'})); await wf.close();
+    await wf.write(pdf); await wf.close();
     // poprawiany raport z inną datą → stare zdjęcie do kosza
     if (CZEKAJACE.has(nr)) { try {
       const stary = JSON.parse(await (await (await dirTel.getFileHandle(CZEKAJACE.get(nr))).getFile()).text());
@@ -321,7 +387,7 @@ function pokazOk(wpis, L) {
   const txt = `Raport dobowy RFD ${wpis.numer} z ${fmtDate(wpis.data)}: ${zl(wpis.kwota)}\n` +
     (b ? `Banknoty: ${b} (${zl(L.sb)})\n` : '') + (m ? `Monety: ${m} (${zl(L.sm)})\n` : '') +
     (zg ? '' : `UWAGA: nominały ${zl(L.suma)}, różnica ${zl(L.suma - L.kw)}\n`) +
-    'Zdjęcie raportu w archiwum. Czeka na zatwierdzenie w programie Manhattan.';
+    'Skan raportu (PDF) w archiwum. Czeka na zatwierdzenie w programie Manhattan.';
   $('btnSms').href = `sms:${telefon.replace(/[^\d+]/g, '')}&body=${encodeURIComponent(txt)}`;
   window.scrollTo(0, 0);
 }

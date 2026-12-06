@@ -2597,7 +2597,7 @@ async function oknoTelefon() {
     return `<tr><td><b>RFD ${esc(r.numer)}</b><br><span class="muted">${fmtDate(r.data)}</span></td><td class="num"><b>${zl(r.kwota)}</b></td>
       <td>${b ? 'Banknoty: ' + b + '<br>' : ''}${m ? 'Monety: ' + m + '<br>' : ''}${Object.keys(nom).length ? `<span style="color:${zg ? '#3fb950' : '#f0625a'}">${zg ? '✓ nominały się zgadzają' : `nominały ${zl(suma)} – różnica ${zl(r2(suma - r.kwota))}`}</span>` : '<span class="muted">bez nominałów</span>'}
       ${zajety ? `<br><span style="color:#f0625a">RFD ${esc(r.numer)} jest już w kasie (${fmtDate(zajety.data)})</span>` : ''}
-      ${r.zdjecie ? `<br><a href="#" data-zd="${esc(r.zdjecie)}">📷 zdjęcie raportu</a>` : '<br><span style="color:#f0625a">brak zdjęcia raportu</span>'}
+      ${r.zdjecie ? `<br><a href="#" data-zd="${esc(r.zdjecie)}">📄 skan raportu</a>` : '<br><span style="color:#f0625a">brak skanu raportu</span>'}
       <br><span class="muted">wysłano ${r.kiedy ? new Date(r.kiedy).toLocaleString('pl-PL', {day:'numeric', month:'numeric', hour:'2-digit', minute:'2-digit'}) : ''}</span></td>
       <td class="act" style="white-space:nowrap"><button class="b sm" data-tz="${esc(r.plik)}">Wpisz do kasy</button> <button class="b del sm" data-to="${esc(r.plik)}">Odrzuć</button></td></tr>`; };
   dlg('Raporty dobowe z telefonu', `<p class="muted">„Wpisz do kasy” otwiera zwykły formularz RFD z danymi z telefonu – możesz je poprawić przed zapisaniem.</p>
@@ -2616,16 +2616,18 @@ async function oknoTelefon() {
     await odlozRaportZTelefonu(r.plik, false); oknoTelefon();
   });
 }
-const SKANY_DIR = 'Raporty dobowe – skany';   // RapKas/Raporty dobowe – skany/<rok>/RFD <nr> z <data>.jpg – archiwum dla kontroli skarbowej
+const SKANY_DIR = 'Raporty dobowe – skany';   // RapKas/Raporty dobowe – skany/<rok>/RFD <nr> z <data>.pdf – archiwum dla kontroli skarbowej
 async function plikSkanu(sciezka) {   // 'RRRR/RFD 1123 z 2026-12-06.jpg' → File
   const [rok, n] = sciezka.split('/');
-  return (await (await (await dirHandle.getDirectoryHandle(SKANY_DIR)).getDirectoryHandle(rok)).getFileHandle(n)).getFile();
+  const f = await (await (await (await dirHandle.getDirectoryHandle(SKANY_DIR)).getDirectoryHandle(rok)).getFileHandle(n)).getFile();
+  return new Blob([f], { type:/\.pdf$/i.test(n) ? 'application/pdf' : 'image/jpeg' });
 }
 async function pokazSkan(sciezka) {
   const okno = window.open('', '_blank');
   try {
-    const url = URL.createObjectURL(await plikSkanu(sciezka));
-    if (okno) { okno.document.title = sciezka.split('/')[1]; okno.document.body.style.cssText = 'margin:0;background:#111';
+    const b = await plikSkanu(sciezka), url = URL.createObjectURL(b);
+    if (okno && b.type === 'application/pdf') okno.location.href = url;
+    else if (okno) { okno.document.title = sciezka.split('/')[1]; okno.document.body.style.cssText = 'margin:0;background:#111';
       okno.document.body.innerHTML = `<img src="${url}" style="max-width:100%;display:block;margin:auto">`; }
   } catch (e) { if (okno) okno.close(); alert('Nie udało się otworzyć zdjęcia: ' + e.message); }
 }
