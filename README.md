@@ -32,10 +32,11 @@ Ustawienia → **Kasa i nominały** → „Mój podpis” → **Wgraj podpis…*
 
 Strona na iPhone'a: **https://mwardawa-star.github.io/manhattan/raport.html** (Safari → Udostępnij → „Do ekranu początkowego”, ikona „Raport dobowy”).
 
-- Logowanie tym samym kontem Google co program. Formularz **nie zmienia bazy kasy**: tylko ją odczytuje (nominały, numery RFD) i zapisuje plik `RFD <nr>.json` w folderze `RapKas/Od wiceprezesa` na Dysku Google.
+- Logowanie tym samym kontem Google co program. Formularz **nie zmienia bazy kasy**: tylko ją odczytuje (nominały, numery RFD) i zapisuje plik `RFD <nr>.json` w folderze `RapKas/Z telefonu` na Dysku Google.
+- **Zdjęcie raportu dobowego jest obowiązkowe.** Trafia do archiwum skanów dla kontroli skarbowej: `RapKas/Raporty dobowe – skany/<rok>/RFD <nr> z <RRRR-MM-DD>.jpg` (data raportu, nie dzień wysłania). Zdjęcie jest zmniejszane do ok. 2000 px, żeby było czytelne, ale niewielkie. Zostaje w archiwum także po zatwierdzeniu; przy odrzuceniu raportu idzie do kosza razem z nim.
 - Wiceprezes wpisuje datę, numer raportu dobowego (podpowiada się następny), kwotę z raportu i nominały (banknoty i monety osobno, przyciski −/+). Na dole widać na bieżąco: zgadza się / brakuje / nadwyżka. Numer, który już jest w kasie, jest odrzucany. Wpisane dane zostają w formularzu, nawet gdy zamknie aplikację przed wysłaniem.
-- Po wysłaniu przycisk **„Wyślij SMS do prezesa”** otwiera Wiadomości z gotowym tekstem. Numer telefonu ustawia się w programie: Ustawienia → „Mój telefon – SMS z formularza wiceprezesa” (zapisany w bazie kasy, nie w tym repozytorium).
-- W programie, na ekranie Raport kasowy, pojawia się pasek **„📱 Raporty dobowe z telefonu do zatwierdzenia”**. „Wpisz do kasy” otwiera zwykły formularz RFD z danymi z telefonu (można poprawić), a po zapisaniu plik trafia do `Od wiceprezesa/zatwierdzone`. „Odrzuć” przenosi plik do kosza Dysku Google.
+- Po wysłaniu przycisk **„Wyślij SMS do prezesa”** otwiera Wiadomości z gotowym tekstem. Numer telefonu ustawia się w programie: Ustawienia → „Telefon do SMS z formularza „Raport dobowy”” (zapisany w bazie kasy, nie w tym repozytorium).
+- W programie, na ekranie Raport kasowy, pojawia się pasek **„📱 Raporty dobowe z telefonu do zatwierdzenia”**. „Wpisz do kasy” otwiera zwykły formularz RFD z danymi z telefonu (można poprawić), przy raporcie jest link do zdjęcia, a po zapisaniu plik trafia do `Z telefonu/zatwierdzone`. „Odrzuć” przenosi plik do kosza Dysku Google.
 - Logowanie z formularza wraca przez stronę główną programu (to jedyny adres zarejestrowany w Google Cloud), która od razu odsyła z powrotem do formularza (`dysk.js`, `manhattan_wroc`).
 
 ## Zapomniane hasło do programu

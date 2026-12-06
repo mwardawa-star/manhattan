@@ -15,7 +15,7 @@
 <link rel="icon" href="ikona-raport-180.png">
 <script src="config.js"></script>
 <script>
-/* Formularz wiceprezesa: logowanie wraca przez stronę główną programu (jedyny adres zarejestrowany w Google),
+/* Formularz raportu dobowego: logowanie wraca przez stronę główną programu (jedyny adres zarejestrowany w Google),
    a ta od razu odsyła tutaj. */
 window.MANHATTAN_CONFIG = window.MANHATTAN_CONFIG || {};
 MANHATTAN_CONFIG.adresPowrotu = new URL('./', location.href).href;
@@ -64,6 +64,10 @@ h2 { font-size:16px; margin:0 0 8px; color:var(--txt2); font-weight:600; text-tr
 .ok-duze { font-size:56px; text-align:center; margin:16px 0 0; color:var(--ok); }
 .podsum { font-variant-numeric:tabular-nums; }
 .podsum div { display:flex; justify-content:space-between; padding:3px 0; }
+.foto { display:flex; gap:12px; align-items:center; }
+.foto img { width:96px; height:128px; object-fit:cover; border-radius:8px; border:1px solid var(--brd); background:var(--pan2); }
+.foto .btn { flex:1; }
+.karta.brak { border-color:var(--bad); }
 .wyslane { font-size:14px; color:var(--txt2); }
 .wyslane b { color:var(--txt); }
 </style>
@@ -88,6 +92,11 @@ h2 { font-size:16px; margin:0 0 8px; color:var(--txt2); font-weight:600; text-tr
     </div>
     <label class="pole">Kwota z raportu dobowego (zł)<input id="fKw" inputmode="decimal" autocomplete="off" placeholder="np. 1234,50"></label>
   </div>
+  <div class="karta" id="kFoto"><h2>Zdjęcie raportu dobowego (obowiązkowe)</h2>
+    <div class="foto"><img id="fotoPodgl" class="hidden" alt="zdjęcie raportu">
+      <label class="btn sec" id="fotoBtn">📷 Zrób zdjęcie<input type="file" id="fFoto" accept="image/*" capture="environment" hidden></label></div>
+    <p class="sub" style="margin:8px 0 0">Cały wydruk raportu, ostro i czytelnie. Zdjęcie zostaje w archiwum skanów (dla kontroli skarbowej).</p>
+  </div>
   <div class="karta"><h2>Banknoty</h2><div id="gBank"></div><div class="razem"><span id="nBank">0 szt.</span><span id="sBank">0,00 zł</span></div></div>
   <div class="karta"><h2>Monety</h2><div id="gMon"></div><div class="razem"><span id="nMon">0 szt.</span><span id="sMon">0,00 zł</span></div></div>
   <button class="btn sec" id="btnWyczysc">Wyczyść formularz</button>
@@ -98,17 +107,17 @@ h2 { font-size:16px; margin:0 0 8px; color:var(--txt2); font-weight:600; text-tr
 <div id="ekOk" class="hidden">
   <div class="ok-duze">✓</div>
   <div class="karta">
-    <p style="margin-top:0"><b id="okTyt"></b><br><span class="sub">Zapisany w programie Manhattan. Czeka na zatwierdzenie przez prezesa.</span></p>
+    <p style="margin-top:0"><b id="okTyt"></b><br><span class="sub">Zapisany w programie Manhattan. Czeka na zatwierdzenie w programie.</span></p>
     <div class="podsum" id="okPods"></div>
   </div>
-  <a class="btn" id="btnSms" href="#">📩 Wyślij SMS do prezesa</a>
+  <a class="btn" id="btnSms" href="#">📩 Wyślij SMS</a>
   <button class="btn sec" id="btnNowy">Nowy raport</button>
 </div>
 
 <div id="stopka" class="hidden">
   <div id="stan">Wpisz kwotę i nominały</div>
   <div id="blad" class="hidden"></div>
-  <button class="btn" id="btnWyslij">Wyślij do prezesa</button>
+  <button class="btn" id="btnWyslij">Wyślij raport</button>
 </div>
 
 <script src="lib/sql-wasm-binary.js"></script>
@@ -124,7 +133,11 @@ function nomLabel(g) { return g >= 100 ? (g / 100) + ' zł' : (g / 100).toFixed(
 function today() { const d = new Date(), p = n => String(n).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`; }
 function fmtDate(iso) { const m = /^(\d{4})-(\d\d)-(\d\d)/.exec(iso || ''); return m ? `${+m[3]}.${m[2]}.${m[1]}` : iso; }
 const K_SZKIC = 'manhattan_raport_szkic';
-const FOLDER_TEL = 'Od wiceprezesa';
+const FOLDER_TEL = 'Z telefonu';
+const FOLDER_SKANY = 'Raporty dobowe – skany';   // RapKas/Raporty dobowe – skany/<rok>/RFD <nr> z <data raportu>.jpg
+const K_FOTO = 'manhattan_raport_foto';
+let foto = null;            // zdjęcie raportu jako data:image/jpeg (zmniejszone)
+let dirRk = null;
 
 let NOM = [];               // [{grosze, typ}]
 let RFD_W_KASIE = new Map(); // numer → {data, przychod}
@@ -153,6 +166,7 @@ async function polacz(auto) {
     }
     telefon = (q("SELECT wartosc FROM ustawienia WHERE klucz='sms_telefon'")[0] || {}).wartosc || '';
     db.close();
+    dirRk = rk;
     dirTel = await rk.getDirectoryHandle(FOLDER_TEL, {create: true});
     await wczytajCzekajace();
     pokazKonto();
@@ -192,7 +206,13 @@ function pokazFormularz() {
     i.value = Math.max(0, (parseInt(i.value, 10) || 0) + (b.dataset.p ? 1 : -1)) || ''; licz();
   });
   ['fData', 'fNr', 'fKw'].forEach(id => $(id).oninput = licz);
-  $('btnWyczysc').onclick = () => { if (confirm('Wyczyścić formularz?')) { try { localStorage.removeItem(K_SZKIC); } catch {} wypelnij(null); } };
+  $('btnWyczysc').onclick = () => { if (confirm('Wyczyścić formularz?')) { try { localStorage.removeItem(K_SZKIC); } catch {} ustawFoto(null); wypelnij(null); } };
+  try { ustawFoto(localStorage.getItem(K_FOTO)); } catch { ustawFoto(null); }
+  $('fFoto').onchange = async e => {
+    const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+    $('fotoBtn').firstChild.textContent = 'Przygotowuję zdjęcie…';
+    try { ustawFoto(await zmniejsz(f)); } catch (err) { ustawFoto(foto); blad('Nie udało się wczytać zdjęcia: ' + err.message); }
+  };
   $('ekLog').classList.add('hidden'); $('ekOk').classList.add('hidden');
   $('ekForm').classList.remove('hidden'); $('stopka').classList.remove('hidden');
   licz();
@@ -224,6 +244,31 @@ function licz() {
 }
 function blad(t) { const b = $('blad'); b.textContent = t; b.classList.remove('hidden'); }
 
+/* ---------- zdjęcie raportu ---------- */
+function ustawFoto(d) {
+  foto = d && d.startsWith('data:image/') ? d : null;
+  const im = $('fotoPodgl'); im.classList.toggle('hidden', !foto); if (foto) im.src = foto; else im.removeAttribute('src');
+  $('fotoBtn').firstChild.textContent = foto ? '📷 Zrób zdjęcie ponownie' : '📷 Zrób zdjęcie';
+  $('kFoto').classList.remove('brak'); if (foto) $('blad').classList.add('hidden');
+  try { if (foto) localStorage.setItem(K_FOTO, foto); else localStorage.removeItem(K_FOTO); } catch {}
+}
+// zdjęcie z aparatu (kilka MB) → JPEG maks. 2000 px dłuższego boku: czytelny, a mały (ok. 300–600 kB)
+function zmniejsz(plik) {
+  return new Promise((ok, zle) => {
+    const url = URL.createObjectURL(plik), im = new Image();
+    im.onerror = () => { URL.revokeObjectURL(url); zle(new Error('to nie jest zdjęcie')); };
+    im.onload = () => {
+      URL.revokeObjectURL(url);
+      const sk = Math.min(1, 2000 / Math.max(im.naturalWidth, im.naturalHeight));
+      const c = document.createElement('canvas'); c.width = Math.round(im.naturalWidth * sk); c.height = Math.round(im.naturalHeight * sk);
+      c.getContext('2d').drawImage(im, 0, 0, c.width, c.height);
+      ok(c.toDataURL('image/jpeg', 0.82));
+    };
+    im.src = url;
+  });
+}
+const nazwaSkanu = (nr, data) => `RFD ${nr} z ${data}.jpg`;
+
 /* ---------- wysyłanie ---------- */
 $('btnWyslij').onclick = async () => {
   const L = licz(), data = $('fData').value, nr = ($('fNr').value || '').replace(/\D/g, '');
@@ -233,21 +278,35 @@ $('btnWyslij').onclick = async () => {
   if (!(L.kw > 0)) return blad('Podaj kwotę z raportu dobowego.');
   const jest = RFD_W_KASIE.get(nr);
   if (jest) return blad(`RFD ${nr} jest już w kasie (z dnia ${fmtDate(jest.data)}, ${zl(jest.przychod)}). Sprawdź numer.`);
+  if (!foto) { $('kFoto').classList.add('brak'); $('kFoto').scrollIntoView({behavior: 'smooth', block: 'center'}); return blad('Zrób zdjęcie raportu dobowego – bez niego nie da się wysłać.'); }
   if (!Object.keys(L.c).length && !confirm('Nie wpisano nominałów. Wysłać sam raport?')) return;
   if (Object.keys(L.c).length && Math.abs(L.suma - L.kw) > 0.004 &&
       !confirm(`Nominały (${zl(L.suma)}) nie zgadzają się z kwotą raportu (${zl(L.kw)}). Wysłać mimo to?`)) return;
   if (CZEKAJACE.has(nr) && !confirm(`RFD ${nr} był już wysłany i czeka na zatwierdzenie. Zastąpić go tym raportem?`)) return;
   const btn = $('btnWyslij'); btn.disabled = true; btn.textContent = 'Wysyłam…';
   try {
-    const wpis = {wersja: 1, rodzaj: 'RFD', data, numer: nr, kwota: L.kw, nominaly: L.c, wyslal: kontoMail, kiedy: new Date().toISOString()};
+    // 1. zdjęcie do archiwum skanów: RapKas/Raporty dobowe – skany/<rok>/RFD <nr> z <data raportu>.jpg
+    const rok = data.slice(0, 4), skan = nazwaSkanu(nr, data);
+    const dSk = await (await dirRk.getDirectoryHandle(FOLDER_SKANY, {create: true})).getDirectoryHandle(rok, {create: true});
+    const bin = Uint8Array.from(atob(foto.split(',')[1]), c => c.charCodeAt(0));
+    const wf = await (await dSk.getFileHandle(skan, {create: true})).createWritable();
+    await wf.write(new Blob([bin], {type: 'image/jpeg'})); await wf.close();
+    // poprawiany raport z inną datą → stare zdjęcie do kosza
+    if (CZEKAJACE.has(nr)) { try {
+      const stary = JSON.parse(await (await (await dirTel.getFileHandle(CZEKAJACE.get(nr))).getFile()).text());
+      if (stary.zdjecie && stary.zdjecie !== `${rok}/${skan}`) { const [r, n] = stary.zdjecie.split('/'); await (await (await dirRk.getDirectoryHandle(FOLDER_SKANY)).getDirectoryHandle(r)).removeEntry(n); }
+    } catch {} }
+    // 2. raport do zatwierdzenia
+    const wpis = {wersja: 1, rodzaj: 'RFD', data, numer: nr, kwota: L.kw, nominaly: L.c, zdjecie: `${rok}/${skan}`, wyslal: kontoMail, kiedy: new Date().toISOString()};
     const nazwa = `RFD ${nr}.json`;
     const w = await (await dirTel.getFileHandle(nazwa, {create: true})).createWritable();
     await w.write(new Blob([JSON.stringify(wpis, null, 1)], {type: 'application/json'})); await w.close();
     CZEKAJACE.set(nr, nazwa);
     try { localStorage.removeItem(K_SZKIC); } catch {}
+    ustawFoto(null);
     pokazOk(wpis, L);
   } catch (e) { blad('Nie udało się wysłać: ' + e.message + '\nDane zostają w formularzu – spróbuj ponownie.'); }
-  finally { btn.disabled = false; btn.textContent = 'Wyślij do prezesa'; }
+  finally { btn.disabled = false; btn.textContent = 'Wyślij raport'; }
 };
 function opisNom(c, banknoty) {
   return NOM.filter(n => (n.typ === 'banknot') === banknoty && c[n.grosze]).map(n => `${c[n.grosze]}×${nomLabel(n.grosze).replace(' zł', '')}`).join(', ');
@@ -262,7 +321,7 @@ function pokazOk(wpis, L) {
   const txt = `Raport dobowy RFD ${wpis.numer} z ${fmtDate(wpis.data)}: ${zl(wpis.kwota)}\n` +
     (b ? `Banknoty: ${b} (${zl(L.sb)})\n` : '') + (m ? `Monety: ${m} (${zl(L.sm)})\n` : '') +
     (zg ? '' : `UWAGA: nominały ${zl(L.suma)}, różnica ${zl(L.suma - L.kw)}\n`) +
-    'Wpisany w formularzu – czeka na zatwierdzenie w programie Manhattan.';
+    'Zdjęcie raportu w archiwum. Czeka na zatwierdzenie w programie Manhattan.';
   $('btnSms').href = `sms:${telefon.replace(/[^\d+]/g, '')}&body=${encodeURIComponent(txt)}`;
   window.scrollTo(0, 0);
 }
