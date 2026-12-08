@@ -68,12 +68,19 @@ h2 { font-size:16px; margin:0 0 8px; color:var(--txt2); font-weight:600; text-tr
 .foto img { width:96px; height:128px; object-fit:contain; background:#fff !important; border-radius:8px; border:1px solid var(--brd); background:var(--pan2); }
 .foto .btn { flex:1; }
 .karta.brak { border-color:var(--bad); }
+.zakladki { display:grid; grid-template-columns:1fr 1fr; gap:6px; background:var(--pan); border:1px solid var(--brd); border-radius:11px; padding:4px; margin-bottom:14px; }
+.zakladki button { font:inherit; font-size:16px; font-weight:600; padding:10px 6px; border:none; border-radius:8px; background:transparent; color:var(--txt2); }
+.zakladki button.on { background:var(--acc); color:#fff; }
+.przyp { background:var(--nadbg); color:var(--nad); border-radius:10px; padding:10px 12px; margin-bottom:14px; font-weight:600; font-size:15px; }
+.przyp a { color:var(--nad); }
+.spr div { display:flex; justify-content:space-between; gap:10px; padding:3px 0; font-variant-numeric:tabular-nums; font-size:15px; }
+.spr .uw { color:var(--bad); font-weight:600; display:block; }
 .wyslane { font-size:14px; color:var(--txt2); }
 .wyslane b { color:var(--txt); }
 </style>
 </head>
 <body>
-<h1>Raport dobowy</h1>
+<h1 id="tytul">Raport dobowy</h1>
 <div class="sub" id="konto">Spółka Kupiecka „Manhattan”</div>
 
 <!-- logowanie -->
@@ -83,8 +90,11 @@ h2 { font-size:16px; margin:0 0 8px; color:var(--txt2); font-weight:600; text-tr
   <p class="sub" style="margin:12px 0 0">Zaloguj się kontem Google spółki – tym samym, na którym działa Program Manhattan.</p>
 </div>
 
-<!-- formularz -->
+<div class="zakladki hidden" id="zakladki"><button id="zD" class="on">Raport dobowy</button><button id="zM">Raport miesięczny</button></div>
+
+<!-- formularz: raport dobowy -->
 <div id="ekForm" class="hidden">
+  <div class="przyp hidden" id="przypM"></div>
   <div class="karta">
     <div class="wiersz2">
       <label class="pole">Data<input type="date" id="fData"></label>
@@ -103,11 +113,26 @@ h2 { font-size:16px; margin:0 0 8px; color:var(--txt2); font-weight:600; text-tr
   <p class="wyslane" id="czeka"></p>
 </div>
 
+<!-- formularz: raport miesięczny (RFM) – kwota + skan, bez nominałów -->
+<div id="ekMies" class="hidden">
+  <div class="karta">
+    <label class="pole">Miesiąc, za który jest raport<input type="month" id="mMies"></label>
+    <label class="pole">Kwota z raportu miesięcznego (zł)<input id="mKw" inputmode="decimal" autocomplete="off" placeholder="np. 31250,00"></label>
+  </div>
+  <div class="karta" id="kFotoM"><h2>Zdjęcie raportu miesięcznego (obowiązkowe)</h2>
+    <div class="foto"><img id="fotoPodglM" class="hidden" alt="zdjęcie raportu">
+      <label class="btn sec" id="fotoBtnM">📷 Zrób zdjęcie<input type="file" id="fFotoM" accept="image/*" capture="environment" hidden></label></div>
+    <p class="sub" style="margin:8px 0 0">Cały wydruk raportu miesięcznego. Jeśli jest bardzo długi, zrób zdjęcie tak, żeby był czytelny – zapisze się jako czarno-biały PDF w archiwum.</p>
+  </div>
+  <div class="karta"><h2>Sprawdzenie z raportami dobowymi</h2><div class="spr" id="mSpr"></div></div>
+  <p class="wyslane" id="mJuz"></p>
+</div>
+
 <!-- po wysłaniu -->
 <div id="ekOk" class="hidden">
   <div class="ok-duze">✓</div>
   <div class="karta">
-    <p style="margin-top:0"><b id="okTyt"></b><br><span class="sub">Zapisany w programie Manhattan. Czeka na zatwierdzenie w programie.</span></p>
+    <p style="margin-top:0"><b id="okTyt"></b><br><span class="sub" id="okSub">Zapisany w programie Manhattan. Czeka na zatwierdzenie w programie.</span></p>
     <div class="podsum" id="okPods"></div>
   </div>
   <a class="btn" id="btnSms" href="#">📩 Wyślij SMS</a>
@@ -136,12 +161,17 @@ const K_SZKIC = 'manhattan_raport_szkic';
 const FOLDER_TEL = 'Z telefonu';
 const FOLDER_SKANY = 'Raporty dobowe – skany';   // RapKas/Raporty dobowe – skany/<rok>/RFD <nr> z <data raportu>.pdf
 const K_FOTO = 'manhattan_raport_foto';
-let foto = null;            // zdjęcie raportu po „skanowaniu” (czarno-białe), data:image/jpeg
-let dirRk = null;
+const FOLDER_SKANY_M = 'Raporty miesięczne – skany';   // RapKas/Raporty miesięczne – skany/<rok>/RFM - <rok> - <MM>.pdf (+ .json z kwotą)
+const K_SZKIC_M = 'manhattan_rfm_szkic', K_FOTO_M = 'manhattan_rfm_foto';
+const MIESIACE = ['styczeń', 'luty', 'marzec', 'kwiecień', 'maj', 'czerwiec', 'lipiec', 'sierpień', 'wrzesień', 'październik', 'listopad', 'grudzień'];
+let foto = null;            // zdjęcie raportu dobowego po „skanowaniu” (czarno-białe), data:image/jpeg
+let fotoM = null;           // to samo dla raportu miesięcznego
+let dirRk = null, tryb = 'D';
+let RFM_JEST = new Map();   // 'RRRR-MM' → {kwota, kiedy} – wysłane raporty miesięczne
 
 let NOM = [];               // [{grosze, typ}]
 let RFD_W_KASIE = new Map(); // numer → {data, przychod}
-let CZEKAJACE = new Map();   // numer → nazwa pliku
+let CZEKAJACE = new Map();   // numer → {plik, data, kwota} – wysłane z telefonu, czekają na zatwierdzenie
 let maxRfd = 0, telefon = '', kontoMail = '', dirTel = null;
 
 /* ---------- start i logowanie ---------- */
@@ -169,8 +199,10 @@ async function polacz(auto) {
     dirRk = rk;
     dirTel = await rk.getDirectoryHandle(FOLDER_TEL, {create: true});
     await wczytajCzekajace();
+    await wczytajRfm();
     pokazKonto();
     pokazFormularz();
+    przygotujMiesieczny();
   } catch (e) {
     if (e && e.klik) info('');
     else info((e && e.message) || 'Nie udało się połączyć.');
@@ -179,7 +211,11 @@ async function polacz(auto) {
 }
 async function wczytajCzekajace() {
   CZEKAJACE = new Map();
-  for await (const [n, h] of dirTel.entries()) { const m = /^RFD (\d+)\.json$/i.exec(n); if (h.kind === 'file' && m) CZEKAJACE.set(m[1], n); }
+  for await (const [n, h] of dirTel.entries()) {
+    const m = /^RFD (\d+)\.json$/i.exec(n); if (h.kind !== 'file' || !m) continue;
+    let j = {}; try { j = JSON.parse(await (await h.getFile()).text()); } catch {}
+    CZEKAJACE.set(m[1], {plik: n, data: j.data || '', kwota: +j.kwota || 0});
+  }
   const lista = [...CZEKAJACE.keys()].map(Number).sort((a, b) => a - b);
   $('czeka').innerHTML = lista.length ? `Wysłane, czekają na zatwierdzenie: <b>${lista.map(n => 'RFD ' + n).join(', ')}</b>` : '';
 }
@@ -214,7 +250,8 @@ function pokazFormularz() {
     try { ustawFoto(await zmniejsz(f)); } catch (err) { ustawFoto(foto); blad('Nie udało się wczytać zdjęcia: ' + err.message); }
   };
   $('ekLog').classList.add('hidden'); $('ekOk').classList.add('hidden');
-  $('ekForm').classList.remove('hidden'); $('stopka').classList.remove('hidden');
+  $('ekForm').classList.remove('hidden'); $('stopka').classList.remove('hidden'); $('zakladki').classList.remove('hidden');
+  pokazPrzypomnienie();
   licz();
 }
 function wypelnij(sz) {
@@ -226,6 +263,7 @@ function wypelnij(sz) {
 }
 function czytajNom() { const o = {}; document.querySelectorAll('[data-g]').forEach(i => { const v = parseInt(i.value, 10); if (v > 0) o[i.dataset.g] = v; }); return o; }
 function licz() {
+  if (tryb === 'M') return liczM();
   const c = czytajNom(), typ = Object.fromEntries(NOM.map(n => [n.grosze, n.typ]));
   let sb = 0, nb = 0, sm = 0, nm = 0;
   document.querySelectorAll('[data-s]').forEach(td => { const g = +td.dataset.s, n = c[g] || 0; td.textContent = n ? zl(g * n / 100, false) : ''; });
@@ -336,7 +374,8 @@ async function pdfZeSkanu(dataUrl, tytul) {
 const nazwaSkanu = (nr, data) => `RFD ${nr} z ${data}.pdf`;
 
 /* ---------- wysyłanie ---------- */
-$('btnWyslij').onclick = async () => {
+$('btnWyslij').onclick = () => tryb === 'M' ? wyslijMiesieczny() : wyslijDobowy();
+async function wyslijDobowy() {
   const L = licz(), data = $('fData').value, nr = ($('fNr').value || '').replace(/\D/g, '');
   $('fNr').classList.toggle('err', !nr); $('fKw').classList.toggle('err', !(L.kw > 0));
   if (!data) return blad('Podaj datę.');
@@ -359,7 +398,7 @@ $('btnWyslij').onclick = async () => {
     await wf.write(pdf); await wf.close();
     // poprawiany raport z inną datą → stare zdjęcie do kosza
     if (CZEKAJACE.has(nr)) { try {
-      const stary = JSON.parse(await (await (await dirTel.getFileHandle(CZEKAJACE.get(nr))).getFile()).text());
+      const stary = JSON.parse(await (await (await dirTel.getFileHandle(CZEKAJACE.get(nr).plik)).getFile()).text());
       if (stary.zdjecie && stary.zdjecie !== `${rok}/${skan}`) { const [r, n] = stary.zdjecie.split('/'); await (await (await dirRk.getDirectoryHandle(FOLDER_SKANY)).getDirectoryHandle(r)).removeEntry(n); }
     } catch {} }
     // 2. raport do zatwierdzenia
@@ -367,17 +406,19 @@ $('btnWyslij').onclick = async () => {
     const nazwa = `RFD ${nr}.json`;
     const w = await (await dirTel.getFileHandle(nazwa, {create: true})).createWritable();
     await w.write(new Blob([JSON.stringify(wpis, null, 1)], {type: 'application/json'})); await w.close();
-    CZEKAJACE.set(nr, nazwa);
+    CZEKAJACE.set(nr, {plik: nazwa, data, kwota: L.kw});
     try { localStorage.removeItem(K_SZKIC); } catch {}
     ustawFoto(null);
     pokazOk(wpis, L);
   } catch (e) { blad('Nie udało się wysłać: ' + e.message + '\nDane zostają w formularzu – spróbuj ponownie.'); }
   finally { btn.disabled = false; btn.textContent = 'Wyślij raport'; }
-};
+}
 function opisNom(c, banknoty) {
   return NOM.filter(n => (n.typ === 'banknot') === banknoty && c[n.grosze]).map(n => `${c[n.grosze]}×${nomLabel(n.grosze).replace(' zł', '')}`).join(', ');
 }
 function pokazOk(wpis, L) {
+  $('okSub').textContent = 'Zapisany w programie Manhattan. Czeka na zatwierdzenie w programie.';
+  $('zakladki').classList.add('hidden'); $('ekMies').classList.add('hidden');
   $('ekForm').classList.add('hidden'); $('stopka').classList.add('hidden'); $('ekOk').classList.remove('hidden');
   $('okTyt').textContent = `RFD ${wpis.numer} z ${fmtDate(wpis.data)} – ${zl(wpis.kwota)}`;
   const zg = Math.abs(L.suma - L.kw) < 0.005;
@@ -391,7 +432,148 @@ function pokazOk(wpis, L) {
   $('btnSms').href = `sms:${telefon.replace(/[^\d+]/g, '')}&body=${encodeURIComponent(txt)}`;
   window.scrollTo(0, 0);
 }
-$('btnNowy').onclick = async () => { await wczytajCzekajace().catch(() => {}); pokazFormularz(); wypelnij(null); window.scrollTo(0, 0); };
+$('btnNowy').onclick = async () => {
+  await wczytajCzekajace().catch(() => {}); await wczytajRfm().catch(() => {});
+  const t = tryb; tryb = 'D'; pokazFormularz(); wypelnij(null); przelacz(t); window.scrollTo(0, 0);
+};
+/* ---------- raport miesięczny (RFM) ---------- */
+const p2 = n => String(n).padStart(2, '0');
+const nazwaRfm = (rok, mm) => `RFM - ${rok} - ${mm}`;
+function poprzedniMiesiac() { const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() - 1); return `${d.getFullYear()}-${p2(d.getMonth() + 1)}`; }
+function nazwaMies(ym) { const [r, m] = ym.split('-'); return `${MIESIACE[+m - 1]} ${r}`; }
+async function wczytajRfm() {
+  RFM_JEST = new Map();
+  const teraz = new Date().getFullYear();
+  try {
+    const d = await dirRk.getDirectoryHandle(FOLDER_SKANY_M, {create: true});
+    for (const rok of [teraz - 1, teraz]) {
+      let dr; try { dr = await d.getDirectoryHandle(String(rok)); } catch { continue; }
+      for await (const [n, h] of dr.entries()) {
+        const m = /^RFM - (\d{4}) - (\d\d)\.json$/i.exec(n); if (h.kind !== 'file' || !m) continue;
+        let j = {}; try { j = JSON.parse(await (await h.getFile()).text()); } catch {}
+        RFM_JEST.set(`${m[1]}-${m[2]}`, {kwota: +j.kwota || 0, kiedy: j.kiedy || ''});
+      }
+    }
+  } catch {}
+}
+function pokazPrzypomnienie() {
+  const pm = poprzedniMiesiac(), b = $('przypM');
+  if (RFM_JEST.has(pm)) { b.classList.add('hidden'); return; }
+  b.innerHTML = `📅 Nie wysłano jeszcze raportu miesięcznego za ${nazwaMies(pm)}. <a href="#" id="przypIdz">Wyślij teraz</a>`;
+  b.classList.remove('hidden');
+  $('przypIdz').onclick = e => { e.preventDefault(); przelacz('M'); };
+}
+function przelacz(t) {
+  tryb = t;
+  $('zD').classList.toggle('on', t === 'D'); $('zM').classList.toggle('on', t === 'M');
+  $('ekForm').classList.toggle('hidden', t !== 'D'); $('ekMies').classList.toggle('hidden', t !== 'M');
+  $('tytul').textContent = t === 'M' ? 'Raport miesięczny' : 'Raport dobowy';
+  $('blad').classList.add('hidden');
+  licz(); window.scrollTo(0, 0);
+}
+$('zD').onclick = () => przelacz('D');
+$('zM').onclick = () => przelacz('M');
+function przygotujMiesieczny() {
+  let sz = null; try { sz = JSON.parse(localStorage.getItem(K_SZKIC_M) || 'null'); } catch {}
+  $('mMies').value = (sz && sz.mies) || poprzedniMiesiac();
+  $('mKw').value = (sz && sz.kwota) || '';
+  $('mMies').oninput = $('mKw').oninput = () => licz();
+  try { ustawFotoM(localStorage.getItem(K_FOTO_M)); } catch { ustawFotoM(null); }
+  $('fFotoM').onchange = async e => {
+    const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+    $('fotoBtnM').firstChild.textContent = 'Robię skan…';
+    try { ustawFotoM(await zmniejsz(f)); } catch (err) { ustawFotoM(fotoM); blad('Nie udało się wczytać zdjęcia: ' + err.message); }
+  };
+}
+function ustawFotoM(d) {
+  fotoM = d && d.startsWith('data:image/') ? d : null;
+  const im = $('fotoPodglM'); im.classList.toggle('hidden', !fotoM); if (fotoM) im.src = fotoM; else im.removeAttribute('src');
+  $('fotoBtnM').firstChild.textContent = fotoM ? '📷 Zrób zdjęcie ponownie' : '📷 Zrób zdjęcie';
+  $('kFotoM').classList.remove('brak'); if (fotoM) $('blad').classList.add('hidden');
+  try { if (fotoM) localStorage.setItem(K_FOTO_M, fotoM); else localStorage.removeItem(K_FOTO_M); } catch {}
+}
+// suma raportów dobowych za miesiąc: zatwierdzone w kasie + wysłane z telefonu (czekające); brakujące numery w ciągu
+function sumaDobowych(ym) {
+  const wKasie = [], czeka = [], wszystkie = new Map();
+  for (const [nr, r] of RFD_W_KASIE) wszystkie.set(+nr, {data: r.data, kwota: +r.przychod || 0, czeka: false});
+  for (const [nr, r] of CZEKAJACE) if (!wszystkie.has(+nr)) wszystkie.set(+nr, {data: r.data, kwota: r.kwota, czeka: true});
+  let przed = 0;
+  for (const [nr, r] of wszystkie) {
+    const m = String(r.data).slice(0, 7);
+    if (m === ym) (r.czeka ? czeka : wKasie).push({nr, kwota: r.kwota});
+    else if (m < ym && nr > przed) przed = nr;
+  }
+  const nry = [...wKasie, ...czeka].map(r => r.nr).sort((a, b) => a - b);
+  const brak = [];
+  if (nry.length) {
+    const od = przed && przed < nry[0] ? przed + 1 : nry[0], zb = new Set(nry);
+    for (let n = od; n <= nry[nry.length - 1] && brak.length < 50; n++) if (!zb.has(n)) brak.push(n);
+  }
+  const s = a => r2(a.reduce((x, r) => x + r.kwota, 0));
+  return {wKasie, czeka, nry, brak, sKasa: s(wKasie), sCzeka: s(czeka), suma: r2(s(wKasie) + s(czeka))};
+}
+function liczM() {
+  const ym = $('mMies').value, kw = parseKwota($('mKw').value), st = $('stan');
+  try { localStorage.setItem(K_SZKIC_M, JSON.stringify({mies: ym, kwota: $('mKw').value})); } catch {}
+  $('blad').classList.add('hidden');
+  if (!/^\d{4}-\d\d$/.test(ym)) { $('mSpr').innerHTML = ''; st.className = ''; st.innerHTML = 'Wybierz miesiąc'; return {}; }
+  const S = sumaDobowych(ym), ile = S.nry.length;
+  $('mSpr').innerHTML = !ile ? `<div class="sub">Brak raportów dobowych za ${nazwaMies(ym)} w programie – nie ma z czym porównać.</div>` :
+    `<div><span>Raporty dobowe w kasie (${S.wKasie.length})</span><b>${zl(S.sKasa)}</b></div>` +
+    (S.czeka.length ? `<div><span>Czekają na zatwierdzenie (${S.czeka.length})</span><b>${zl(S.sCzeka)}</b></div>` : '') +
+    `<div><span>Razem ${ile} raportów, RFD ${S.nry[0]}–${S.nry[ile - 1]}</span><b>${zl(S.suma)}</b></div>` +
+    (S.brak.length ? `<span class="uw">Brakuje raportów dobowych nr: ${S.brak.join(', ')}</span>` : '');
+  const juz = RFM_JEST.get(ym);
+  $('mJuz').innerHTML = juz ? `Raport miesięczny za ${nazwaMies(ym)} był już wysłany (${zl(juz.kwota)}). Wysłanie ponownie zastąpi go.` : '';
+  if (!kw) { st.className = ''; st.innerHTML = `Suma raportów dobowych: ${zl(S.suma)}<small>Wpisz kwotę z raportu miesięcznego</small>`; }
+  else if (!ile) { st.className = ''; st.innerHTML = `Raport miesięczny: ${zl(kw)}<small>Brak raportów dobowych do porównania</small>`; }
+  else if (Math.abs(S.suma - kw) < 0.005) { st.className = S.brak.length ? 'nad' : 'ok'; st.innerHTML = `✓ Zgadza się z raportami dobowymi: ${zl(kw)}<small>${S.brak.length ? 'ale brakuje numerów: ' + S.brak.join(', ') : ile + ' raportów dobowych'}</small>`; }
+  else { st.className = 'bad'; st.innerHTML = `Różnica ${zl(kw - S.suma)}<small>Raport miesięczny ${zl(kw)}, suma dobowych ${zl(S.suma)}</small>`; }
+  return {ym, kw, S};
+}
+async function wyslijMiesieczny() {
+  const L = liczM(), ym = L.ym;
+  $('mKw').classList.toggle('err', !(L.kw > 0));
+  if (!ym) return blad('Wybierz miesiąc, za który jest raport.');
+  if (ym >= today().slice(0, 7)) return blad('Raport miesięczny robi się za miesiąc, który już się skończył. Sprawdź miesiąc.');
+  if (!(L.kw > 0)) return blad('Podaj kwotę z raportu miesięcznego.');
+  if (!fotoM) { $('kFotoM').classList.add('brak'); $('kFotoM').scrollIntoView({behavior: 'smooth', block: 'center'}); return blad('Zrób zdjęcie raportu miesięcznego – bez niego nie da się wysłać.'); }
+  const S = L.S, roz = S.nry.length ? r2(L.kw - S.suma) : 0;
+  if (roz && !confirm(`Raport miesięczny (${zl(L.kw)}) różni się od sumy raportów dobowych (${zl(S.suma)}) o ${zl(roz)}. Wysłać mimo to?`)) return;
+  if (RFM_JEST.has(ym) && !confirm(`Raport miesięczny za ${nazwaMies(ym)} był już wysłany. Zastąpić go?`)) return;
+  const btn = $('btnWyslij'); btn.disabled = true; btn.textContent = 'Wysyłam…';
+  try {
+    const [rok, mm] = ym.split('-'), nazwa = nazwaRfm(rok, mm);
+    const d = await (await dirRk.getDirectoryHandle(FOLDER_SKANY_M, {create: true})).getDirectoryHandle(rok, {create: true});
+    const pdf = await pdfZeSkanu(fotoM, `Raport miesieczny RFM ${rok}-${mm}`);
+    const wf = await (await d.getFileHandle(nazwa + '.pdf', {create: true})).createWritable(); await wf.write(pdf); await wf.close();
+    const wpis = {wersja: 1, rodzaj: 'RFM', rok: +rok, miesiac: +mm, kwota: L.kw, sumaDobowych: S.suma, liczbaDobowych: S.nry.length,
+      rfdOd: S.nry[0] || null, rfdDo: S.nry[S.nry.length - 1] || null, brakujace: S.brak, zdjecie: `${rok}/${nazwa}.pdf`, wyslal: kontoMail, kiedy: new Date().toISOString()};
+    const wj = await (await d.getFileHandle(nazwa + '.json', {create: true})).createWritable();
+    await wj.write(new Blob([JSON.stringify(wpis, null, 1)], {type: 'application/json'})); await wj.close();
+    RFM_JEST.set(ym, {kwota: L.kw, kiedy: wpis.kiedy});
+    try { localStorage.removeItem(K_SZKIC_M); } catch {}
+    ustawFotoM(null); $('mKw').value = '';
+    pokazOkM(wpis, roz);
+  } catch (e) { blad('Nie udało się wysłać: ' + e.message + '\nDane zostają w formularzu – spróbuj ponownie.'); }
+  finally { btn.disabled = false; btn.textContent = 'Wyślij raport'; }
+}
+function pokazOkM(w, roz) {
+  const ym = `${w.rok}-${p2(w.miesiac)}`;
+  $('zakladki').classList.add('hidden'); $('ekMies').classList.add('hidden'); $('ekForm').classList.add('hidden'); $('stopka').classList.add('hidden');
+  $('ekOk').classList.remove('hidden');
+  $('okTyt').textContent = `Raport miesięczny za ${nazwaMies(ym)} – ${zl(w.kwota)}`;
+  $('okSub').textContent = `Skan zapisany jako „${nazwaRfm(w.rok, p2(w.miesiac))}.pdf” w archiwum raportów miesięcznych.`;
+  $('okPods').innerHTML = w.liczbaDobowych ? `<div><span>Suma raportów dobowych (${w.liczbaDobowych})</span><b>${zl(w.sumaDobowych)}</b></div>` +
+    `<div style="color:var(--${roz ? 'bad' : 'ok'})"><span>${roz ? 'Różnica' : 'Zgadza się'}</span><b>${roz ? zl(roz) : '✓'}</b></div>` +
+    (w.brakujace.length ? `<div style="color:var(--bad)"><span>Brakujące RFD</span><b>${w.brakujace.join(', ')}</b></div>` : '') : '';
+  const txt = `Raport miesięczny za ${nazwaMies(ym)}: ${zl(w.kwota)}\n` +
+    (w.liczbaDobowych ? `Suma ${w.liczbaDobowych} raportów dobowych (RFD ${w.rfdOd}–${w.rfdDo}): ${zl(w.sumaDobowych)} – ${roz ? 'RÓŻNICA ' + zl(roz) : 'zgadza się'}\n` : '') +
+    (w.brakujace.length ? `Brakujące raporty dobowe: ${w.brakujace.join(', ')}\n` : '') + 'Skan (PDF) w archiwum programu Manhattan.';
+  $('btnSms').href = `sms:${telefon.replace(/[^\d+]/g, '')}&body=${encodeURIComponent(txt)}`;
+  window.scrollTo(0, 0);
+}
+
 $('btnLog').onclick = () => polacz(false);
 
 (function () {

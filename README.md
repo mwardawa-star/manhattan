@@ -39,6 +39,14 @@ Strona na iPhone'a: **https://mwardawa-star.github.io/manhattan/raport.html** (S
 - W programie, na ekranie Raport kasowy, pojawia się pasek **„📱 Raporty dobowe z telefonu do zatwierdzenia”**. „Wpisz do kasy” otwiera zwykły formularz RFD z danymi z telefonu (można poprawić), przy raporcie jest link do zdjęcia, a po zapisaniu plik trafia do `Z telefonu/zatwierdzone`. „Odrzuć” przenosi plik do kosza Dysku Google.
 - Logowanie z formularza wraca przez stronę główną programu (to jedyny adres zarejestrowany w Google Cloud), która od razu odsyła z powrotem do formularza (`dysk.js`, `manhattan_wroc`).
 
+### Raport miesięczny (RFM) – zakładka w tym samym formularzu (od 8.12.2026)
+
+- Druga zakładka **„Raport miesięczny”**: miesiąc (domyślnie poprzedni), kwota z raportu miesięcznego, obowiązkowe zdjęcie – bez nominałów i bez zatwierdzania.
+- Skan (ta sama obróbka co raporty dobowe) idzie do `RapKas/Raporty miesięczne – skany/<rok>/RFM - <rok> - <MM>.pdf`, obok plik `.json` z kwotą i wynikiem sprawdzenia. Ponowne wysłanie za ten sam miesiąc zastępuje poprzednie (po pytaniu).
+- **Sprawdzenie:** formularz sumuje raporty dobowe z dat tego miesiąca (zatwierdzone w kasie + czekające z telefonu), porównuje z kwotą RFM i wypisuje **brakujące numery RFD** w ciągu (licząc od ostatniego numeru z poprzedniego miesiąca).
+- Na zakładce dobowej, dopóki nie wysłano RFM za poprzedni miesiąc, wisi przypomnienie „Nie wysłano jeszcze raportu miesięcznego za …”.
+- W programie, na ekranie Raport kasowy danego miesiąca: karta „📅 Raport miesięczny RFM - rok - MM” z kwotą, sumą RFD w kasie (liczoną na bieżąco), różnicą, brakującymi numerami i linkiem do skanu. Dla minionego miesiąca bez RFM – szara informacja.
+
 ## Zapomniane hasło do programu
 
 Inny użytkownik może nadać nowe hasło w Ustawieniach. Jeśli nikt nie pamięta hasła, trzeba usunąć wpis `uzytkownicy` z tabeli `ustawienia` w pliku `ksiega.sqlite` na Dysku Google, np. z pomocą Claude. Program otworzy się wtedy bez hasła (logowanie Google zostaje).

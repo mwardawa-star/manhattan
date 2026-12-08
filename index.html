@@ -2520,6 +2520,7 @@ function viewKasa() {
     <button class="b sec" data-new="INNY_PRZYCHOD">+ Inny przychód</button>
   </div>
   <div id="zTel"></div>
+  <div id="zRfm"></div>
   <div class="tiles">
     <div class="tile"><div class="l">Z przeniesienia (stan na początek)</div><div class="v">${zl(pocz)}</div></div>
     <div class="tile"><div class="l">Przychód w miesiącu</div><div class="v">${zl(prz)}</div></div>
@@ -2552,6 +2553,7 @@ function viewKasa() {
   const rz = $('#rozmiana'); if (rz) rz.onclick = () => formRozmiana();
   const pl = $('#przelicz'); if (pl) pl.onclick = () => formPrzeliczenie();
   pokazTelefon();
+  pokazRfm(curY, curM, lista);
 }
 
 /* =====================================================================
@@ -2617,19 +2619,43 @@ async function oknoTelefon() {
   });
 }
 const SKANY_DIR = 'Raporty dobowe – skany';   // RapKas/Raporty dobowe – skany/<rok>/RFD <nr> z <data>.pdf – archiwum dla kontroli skarbowej
-async function plikSkanu(sciezka) {   // 'RRRR/RFD 1123 z 2026-12-06.jpg' → File
+async function plikSkanu(sciezka, folder = SKANY_DIR) {   // 'RRRR/RFD 1123 z 2026-12-06.pdf' → plik
   const [rok, n] = sciezka.split('/');
-  const f = await (await (await (await dirHandle.getDirectoryHandle(SKANY_DIR)).getDirectoryHandle(rok)).getFileHandle(n)).getFile();
+  const f = await (await (await (await dirHandle.getDirectoryHandle(folder)).getDirectoryHandle(rok)).getFileHandle(n)).getFile();
   return new Blob([f], { type:/\.pdf$/i.test(n) ? 'application/pdf' : 'image/jpeg' });
 }
-async function pokazSkan(sciezka) {
+async function pokazSkan(sciezka, folder) {
   const okno = window.open('', '_blank');
   try {
-    const b = await plikSkanu(sciezka), url = URL.createObjectURL(b);
+    const b = await plikSkanu(sciezka, folder), url = URL.createObjectURL(b);
     if (okno && b.type === 'application/pdf') okno.location.href = url;
     else if (okno) { okno.document.title = sciezka.split('/')[1]; okno.document.body.style.cssText = 'margin:0;background:#111';
       okno.document.body.innerHTML = `<img src="${url}" style="max-width:100%;display:block;margin:auto">`; }
   } catch (e) { if (okno) okno.close(); alert('Nie udało się otworzyć zdjęcia: ' + e.message); }
+}
+/* Raport miesięczny z kasy fiskalnej (RFM) – wysyłany z formularza raport.html (zakładka „Raport miesięczny”):
+   RapKas/Raporty miesięczne – skany/<rok>/RFM - <rok> - <MM>.pdf + .json (kwota). Tu: porównanie z sumą RFD miesiąca. */
+const SKANY_M_DIR = 'Raporty miesięczne – skany';
+async function pokazRfm(rok, mies, lista) {
+  const box = $('#zRfm'); if (!box || !dirHandle) return;
+  const mm = String(mies).padStart(2, '0'), nazwa = `RFM - ${rok} - ${mm}`;
+  let j = null;
+  try { const d = await (await dirHandle.getDirectoryHandle(SKANY_M_DIR)).getDirectoryHandle(String(rok));
+    j = JSON.parse(await (await (await d.getFileHandle(nazwa + '.json')).getFile()).text()); } catch {}
+  if (!$('#zRfm') || curY !== rok || curM !== mies) return;          // użytkownik zdążył zmienić miesiąc
+  const rfd = lista.filter(w => w.rodzaj === 'RFD'), suma = r2(rfd.reduce((s, w) => s + w.przychod, 0));
+  const nry = rfd.map(w => parseInt(w.numer, 10)).filter(n => n > 0).sort((a, b) => a - b), brak = [];
+  for (let n = nry[0]; nry.length && n <= nry[nry.length - 1] && brak.length < 50; n++) if (!nry.includes(n)) brak.push(n);
+  const teraz = new Date(), minal = rok * 12 + mies < teraz.getFullYear() * 12 + teraz.getMonth() + 1;
+  if (!j) { box.innerHTML = minal ? `<div class="card muted" style="padding:8px 12px">📅 Raport miesięczny (RFM) za ${MIESIACE[mies - 1]} ${rok}: nie wysłano z formularza. Suma RFD w kasie: <b>${zl(suma)}</b> (${rfd.length} szt.)${brak.length ? ` · <span style="color:#f0625a">brakujące RFD: ${brak.join(', ')}</span>` : ''}</div>` : ''; return; }
+  const roz = r2(j.kwota - suma), ok = Math.abs(roz) < 0.005;
+  box.innerHTML = `<div class="card" style="display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding:8px 12px;border-color:${ok && !brak.length ? '#3fb950' : '#f0625a'}">
+    <b>📅 Raport miesięczny ${esc(nazwa)}: ${zl(j.kwota)}</b>
+    <span>suma ${rfd.length} RFD w kasie: <b>${zl(suma)}</b></span>
+    <span style="color:${ok ? '#3fb950' : '#f0625a'};font-weight:600">${ok ? '✓ zgadza się' : 'różnica ' + zl(roz)}</span>
+    ${brak.length ? `<span style="color:#f0625a">brakujące RFD: ${brak.join(', ')}</span>` : ''}
+    <span style="flex:1"></span>${j.zdjecie ? `<a href="#" id="rfmSkan">📄 skan raportu</a>` : ''}</div>`;
+  const a = $('#rfmSkan'); if (a) a.onclick = e => { e.preventDefault(); pokazSkan(j.zdjecie, SKANY_M_DIR); };
 }
 async function odlozRaportZTelefonu(plik, zatwierdzony) {
   try {
