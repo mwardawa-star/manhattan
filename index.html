@@ -3647,18 +3647,22 @@ const archLokalne = {
   async folder() { return await kvGet('arch_lok'); },
   async pokaz(stan) {
     const a = el('archLok'); if (!a) return;
-    const f = await this.folder();
+    const f = await this.folder(); this._f = f;
     if (!window.showDirectoryPicker) { a.remove(); return; }
-    if (!f) { a.textContent = '📁 ustaw archiwum na laptopie'; a.title = 'Wskaż folder, np. D:\\Archiwum\\Manhattan'; }
+    if (!f) { a.textContent = '📁 ustaw archiwum na laptopie (np. D:\\Archiwum\\Manhattan)'; a.title = 'Kliknij i wskaż folder na laptopie na kopie archiwum, np. D:\\Archiwum\\Manhattan'; }
     else if (stan === 'czeka') { a.textContent = '📁 zapisz archiwum na laptopie'; a.title = `Folder: ${f.name} – kliknij, żeby dokopiować nowe archiwum`; }
     else if (stan) { a.textContent = '📁 ' + stan; a.title = `Folder: ${f.name}`; }
-    else { a.textContent = `📁 archiwum: ${f.name}`; a.title = 'Kliknij, żeby zmienić folder albo dokopiować archiwum'; }
+    else { a.textContent = `📁 archiwum: ${f.name}`; a.title = 'Kliknij, żeby dokopiować archiwum; Shift+klik – zmiana folderu'; }
+    // Uwaga: okno wyboru folderu musi się otworzyć OD RAZU po kliknięciu – bez alert() i bez czekania na bazę przed nim,
+    // inaczej przeglądarka uznaje, że to nie kliknięcie użytkownika („Must be handling a user gesture”).
     a.onclick = async e => { e.preventDefault();
-      let f2 = await this.folder();
+      const f2 = this._f;
       try {
-        if (!f2 || (await f2.requestPermission({mode: 'readwrite'})) !== 'granted' || e.shiftKey) {
-          alert('Wskaż folder na laptopie na kopie archiwum, np. D:\\Archiwum\\Manhattan.');
-          f2 = await window.showDirectoryPicker({id: 'manhattan-archiwum', mode: 'readwrite'}); await kvSet('arch_lok', f2);
+        if (!f2 || e.shiftKey) {
+          const nowy = await window.showDirectoryPicker({id: 'manhattan-archiwum', mode: 'readwrite'});
+          await kvSet('arch_lok', nowy); this._f = nowy;
+        } else if ((await f2.requestPermission({mode: 'readwrite'})) !== 'granted') {
+          return this.pokaz('brak zgody – kliknij ponownie (Shift+klik: inny folder)');
         }
         await this.kopiuj(true);
       } catch (er) { if (er.name !== 'AbortError') alert('Archiwum na laptopie: ' + er.message); this.pokaz(); }
