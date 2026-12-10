@@ -2507,6 +2507,8 @@ function viewKasa() {
   let html = `<div class="bar"><h2>Raport kasowy ${String(curM).padStart(2, '0')}/${curY}</h2>
     <button class="b sec sm" id="mPrev">◀</button><b>${MIESIACE[curM - 1]} ${curY}</b><button class="b sec sm" id="mNext">▶</button>
     <button class="b sec sm" id="mNow">bieżący</button>
+    ${dirHandle && dirHandle.id ? `<button class="b sec sm" data-skany="${SKANY_DIR}" title="Folder z PDF-ami raportów dobowych na Dysku Google (podfoldery lat)">📂 Raporty dobowe</button>
+    <button class="b sec sm" data-skany="${SKANY_M_DIR}" title="Folder z PDF-ami raportów miesięcznych na Dysku Google (podfoldery lat)">📂 Raporty miesięczne</button>` : ''}
     <span style="flex:1"></span>
     ${setting('podpis_img') ? `<label class="muted" title="Podpis wgrywa się w Ustawienia → Kasa i nominały"><input type="checkbox" id="prPodp" ${setting('podpis_raport') !== '0' ? 'checked' : ''}> z moim podpisem</label>` : ''}
     <button class="b sec" id="prRK">🖨 Drukuj raport kasowy</button></div>
@@ -2554,6 +2556,20 @@ function viewKasa() {
   const pl = $('#przelicz'); if (pl) pl.onclick = () => formPrzeliczenie();
   pokazTelefon();
   pokazRfm(curY, curM, lista);
+  ROOT.querySelectorAll('[data-skany]').forEach(b => b.onclick = () => otworzFolderSkanow(b.dataset.skany));
+}
+/* Przycisk „📂 Raporty dobowe / miesięczne”: otwiera główny folder skanów na Dysku Google (w środku podfoldery lat),
+   więc link działa niezależnie od roku i liczby plików. Okno otwieramy od razu (inaczej Safari na iPhonie je blokuje),
+   a adres ustawiamy, gdy znamy identyfikator folderu. */
+const folderyIds = {};
+async function otworzFolderSkanow(nazwa) {
+  const okno = window.open('', '_blank');
+  try {
+    if (!folderyIds[nazwa]) folderyIds[nazwa] = (await dirHandle.getDirectoryHandle(nazwa, { create:true })).id;
+    let konto = ''; try { konto = await DYSK.kontoEmail(); } catch {}
+    const url = `https://drive.google.com/drive/folders/${folderyIds[nazwa]}` + (konto ? `?authuser=${encodeURIComponent(konto)}` : '');
+    if (okno) okno.location.href = url; else location.href = url;
+  } catch (e) { if (okno) okno.close(); alert('Nie udało się otworzyć folderu: ' + e.message); }
 }
 
 /* =====================================================================

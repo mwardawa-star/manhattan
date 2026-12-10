@@ -47,6 +47,10 @@ Strona na iPhone'a: **https://mwardawa-star.github.io/manhattan/raport.html** (S
 - Na zakładce dobowej, dopóki nie wysłano RFM za poprzedni miesiąc, wisi przypomnienie „Nie wysłano jeszcze raportu miesięcznego za …”.
 - W programie, na ekranie Raport kasowy danego miesiąca: karta „📅 Raport miesięczny RFM - rok - MM” z kwotą, sumą RFD w kasie (liczoną na bieżąco), różnicą, brakującymi numerami i linkiem do skanu. Dla minionego miesiąca bez RFM – szara informacja.
 
+### Przyciski „📂 Raporty dobowe / 📂 Raporty miesięczne” (od 10.12.2026)
+
+Na ekranie Raport kasowy, obok wyboru miesiąca. Otwierają w nowej karcie (na iPhonie – w aplikacji Dysk Google, jeśli jest zainstalowana) główny folder skanów na Dysku Google konta programu: `RapKas/Raporty dobowe – skany` albo `RapKas/Raporty miesięczne – skany`. W środku są podfoldery lat, więc przycisk nie wymaga zmian, gdy przybywa lat i plików. Folder jest tworzony przy pierwszym kliknięciu, jeśli jeszcze go nie ma. Widoczne tylko w wersji na Dysku Google.
+
 ## Zapomniane hasło do programu
 
 Inny użytkownik może nadać nowe hasło w Ustawieniach. Jeśli nikt nie pamięta hasła, trzeba usunąć wpis `uzytkownicy` z tabeli `ustawienia` w pliku `ksiega.sqlite` na Dysku Google, np. z pomocą Claude. Program otworzy się wtedy bez hasła (logowanie Google zostaje).
