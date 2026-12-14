@@ -51,6 +51,15 @@ Strona na iPhone'a: **https://mwardawa-star.github.io/manhattan/raport.html** (S
 
 Na ekranie Raport kasowy, obok wyboru miesiąca. Otwierają w nowej karcie (na iPhonie – w aplikacji Dysk Google, jeśli jest zainstalowana) główny folder skanów na Dysku Google konta programu: `RapKas/Raporty dobowe – skany` albo `RapKas/Raporty miesięczne – skany`. W środku są podfoldery lat, więc przycisk nie wymaga zmian, gdy przybywa lat i plików. Folder jest tworzony przy pierwszym kliknięciu, jeśli jeszcze go nie ma. Widoczne tylko w wersji na Dysku Google.
 
+## Numeracja dokumentów i kasy fiskalne (od 14.12.2026)
+
+- **KP i KW** numerują się od 1 w każdym roku. Rok wynika z **daty dokumentu**, więc zaległe KP z grudnia wpisane w styczniu dostaje kolejny numer grudniowy. Ręczne numery typu „123/1” działają jak dotąd.
+- **Raporty dobowe (RFD)** numerują się dalej przez lata, ale **osobno dla każdej kasy fiskalnej**. Ustawienia → Kasa i nominały → „Kasy fiskalne”: numer unikatowy kasy, data jej pierwszego raportu, pojemność pamięci. Po wymianie kasy kliknij „+ Nowa kasa (po wymianie)”. Od tej daty numeracja RFD zaczyna się od 1 i nie zderza się z numerami starej kasy (kontrola duplikatów, podpowiedź następnego numeru, brakujące numery w karcie RFM, formularz na telefonie). Lista jest w bazie kasy: tabela `ustawienia`, klucz `kasy_fiskalne` (JSON). Bez wpisu program przyjmuje jedną kasę EAP 2001208420.
+- Przy wpisywaniu RFD program ostrzega, gdy w numeracji jest dziura albo numer jest wcześniejszy niż ostatni.
+- **Licznik pamięci kasy** na ekranie Raport kasowy (bieżący miesiąc): ostatni RFD, ile zostało do 1830 (minimum z przepisów, liczba orientacyjna) i na ile wystarczy przy obecnym tempie. Od 90% albo poniżej 6 miesięcy karta robi się czerwona.
+- Skany raportów mają w nazwie datę raportu (`RFD <nr> z <data>.pdf`), więc pliki nowej kasy nie nadpiszą starych.
+- Ekran startowy na iPhonie: karta ma stałe miejsce na napisy i pokazuje się dopiero wtedy, gdy program nie przechodzi do logowania Google. Wcześniej przy tym przejściu iPhone na chwilę pokazywał pasek Safari i karta skakała.
+
 ## Zapomniane hasło do programu
 
 Inny użytkownik może nadać nowe hasło w Ustawieniach. Jeśli nikt nie pamięta hasła, trzeba usunąć wpis `uzytkownicy` z tabeli `ustawienia` w pliku `ksiega.sqlite` na Dysku Google, np. z pomocą Claude. Program otworzy się wtedy bez hasła (logowanie Google zostaje).

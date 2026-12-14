@@ -191,7 +191,11 @@ async function polacz(auto) {
     const db = new SQL.Database(new Uint8Array(await plik.arrayBuffer()));
     const q = (sql, p = []) => { const st = db.prepare(sql); st.bind(p); const o = []; while (st.step()) o.push(st.getAsObject()); st.free(); return o; };
     NOM = q('SELECT grosze, typ FROM nominaly WHERE aktywny=1 ORDER BY grosze DESC');
-    for (const r of q("SELECT numer, data, przychod FROM wpisy WHERE rodzaj='RFD'")) {
+    // tylko raporty kasy fiskalnej, która pracuje teraz (po wymianie kasy numeracja RFD zaczyna się od 1) – lista kas: Ustawienia programu
+    let kasaOd = '';
+    try { const dz = new Date().toISOString().slice(0, 10);
+      for (const k of JSON.parse((q("SELECT wartosc FROM ustawienia WHERE klucz='kasy_fiskalne'")[0] || {}).wartosc || '[]')) if (k.od && k.od <= dz && k.od > kasaOd) kasaOd = k.od; } catch {}
+    for (const r of q("SELECT numer, data, przychod FROM wpisy WHERE rodzaj='RFD' AND data >= ?", [kasaOd])) {
       RFD_W_KASIE.set(String(r.numer), r); const n = parseInt(r.numer, 10); if (n > maxRfd) maxRfd = n;
     }
     telefon = (q("SELECT wartosc FROM ustawienia WHERE klucz='sms_telefon'")[0] || {}).wartosc || '';

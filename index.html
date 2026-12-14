@@ -15,6 +15,7 @@
 <link rel="apple-touch-icon" href="ikona-180.png">
 <script src="config.js"></script>
 <script src="https://accounts.google.com/gsi/client" async></script>
+<script>if (location.protocol === 'https:') document.documentElement.classList.add('dysk');</script>
 <script src="dysk.js"></script>
 <style>
 /* ===== powłoka programu ===== */
@@ -59,6 +60,15 @@ body { margin:0; font:15px/1.45 "Segoe UI", Arial, sans-serif; color:#1b1f24; ba
 #powitanie { max-width:660px; margin:60px auto; text-align:center; background:#fff; border:1px solid var(--brd); border-radius:8px; padding:28px; }
 #powitanie button { font:inherit; padding:8px 16px; border-radius:6px; border:1px solid var(--acc); background:var(--acc); color:#fff; cursor:pointer; }
 #powitanie .muted { color:#666; font-size:13px; }
+/* ekran startowy bez skakania (iPhone): stałe miejsce na napisy, bez przewijania; w wersji z Dyskiem Google karta pokazuje się
+   dopiero, gdy wiadomo, że program nie przechodzi właśnie do logowania Google (tam iPhone na chwilę pokazuje pasek Safari) */
+#info { min-height:2.9em; margin-bottom:0; }
+body.ladowanie { overflow:hidden; overscroll-behavior:none; }
+html.dysk #inny { display:none; }
+html.dysk #btnStart { visibility:hidden; }
+html.dysk #powitanie { opacity:0; transition:opacity .2s; }
+html.dysk.gotowe #powitanie { opacity:1; }
+@media screen and (max-width:760px) { #powitanie, #logowanie { margin:48px 12px; padding:22px 16px; } }
 #logowanie { max-width:400px; margin:90px auto; background:#fff; border:1px solid var(--brd); border-radius:8px; padding:26px 30px; }
 #logowanie h2 { margin:0 0 16px; font-size:19px; }
 #logowanie label { display:block; font-size:13px; color:#555; margin-bottom:10px; }
@@ -2441,12 +2451,50 @@ function podsumujNominaly(rows) {
   for (const r of rows) { const v = r.grosze * r.ilosc; if (r.typ === 'banknot') { bank += v; nb += r.ilosc; } else { mon += v; nm += r.ilosc; } }
   return { banknoty:bank / 100, monety:mon / 100, razem:(bank + mon) / 100, ileBanknotow:nb, ileMonet:nm };
 }
-function nastepnyNumer(rodzaj, rok) {
-  if (rodzaj === 'RFD') { const r = q1("SELECT max(CAST(numer AS INTEGER)) n FROM wpisy WHERE rodzaj='RFD'"); return String((r.n || 0) + 1); }
+/* ---------- kasy fiskalne (od 14.12.2026) ----------
+   Numeracja raportów dobowych (RFD) zaczyna się od 1 po wymianie kasy. Każdy RFD należy do kasy, która działała w dniu raportu:
+   kasa działa od daty swojego pierwszego raportu (pole „od”) do dnia przed „od” następnej kasy. Lista: ustawienia, klucz kasy_fiskalne (JSON).
+   KP i KW numerują się osobno w każdym roku (rok = rok daty dokumentu) – to bez zmian. */
+const KASA_DOMYSLNA = [{ nr:'EAP 2001208420', od:'', pojemnosc:1830 }];
+const POJEMNOSC_RFD = 1830;   // przepisy: pamięć fiskalna mieści co najmniej 1830 raportów dobowych (liczba orientacyjna)
+function kasyFiskalne() {
+  try { const k = JSON.parse(setting('kasy_fiskalne') || 'null'); if (Array.isArray(k) && k.length) return k.slice().sort((a, b) => (a.od || '').localeCompare(b.od || '')); } catch {}
+  return KASA_DOMYSLNA.map(x => ({ ...x }));
+}
+function kasaDlaDaty(d) {
+  const k = kasyFiskalne(); let i = 0;
+  k.forEach((x, j) => { if (!x.od || x.od <= d) i = j; });
+  return { ...k[i], idx:i, do:k[i + 1] ? k[i + 1].od : '' };
+}
+const KASA_SQL = " AND data >= ? AND (? = '' OR data < ?)";
+const kasaPar = k => [k.od || '', k.do || '', k.do || ''];
+function maxRfdKasy(k) { return q1(`SELECT max(CAST(numer AS INTEGER)) n FROM wpisy WHERE rodzaj='RFD'${KASA_SQL}`, kasaPar(k)).n || 0; }
+// brakujące numery RFD w liście (osobno dla każdej kasy – po wymianie numeracja zaczyna się od 1)
+function brakiRfd(rfd) {
+  const grupy = new Map(); for (const w of rfd) { const i = kasaDlaDaty(w.data).idx; if (!grupy.has(i)) grupy.set(i, []); grupy.get(i).push(parseInt(w.numer, 10)); }
+  const brak = [];
+  for (const nry0 of grupy.values()) { const nry = nry0.filter(n => n > 0).sort((a, b) => a - b), zb = new Set(nry);
+    for (let n = nry[0]; nry.length && n <= nry[nry.length - 1] && brak.length < 50; n++) if (!zb.has(n)) brak.push(n); }
+  return brak;
+}
+// karta „Pamięć kasy fiskalnej” na ekranie Raport kasowy
+function kartaPamieci() {
+  const k = kasaDlaDaty(today()), poj = +k.pojemnosc || POJEMNOSC_RFD, uzyte = maxRfdKasy(k), zostalo = Math.max(0, poj - uzyte), proc = Math.round(uzyte / poj * 100);
+  const rok = new Date(); rok.setFullYear(rok.getFullYear() - 1); const odRoku = rok.toISOString().slice(0, 10);
+  const naRok = q1(`SELECT count(*) n FROM wpisy WHERE rodzaj='RFD' AND data >= ?${KASA_SQL}`, [odRoku, ...kasaPar(k)]).n;
+  const mies = naRok >= 20 ? Math.floor(zostalo / (naRok / 12)) : null;
+  const lata = Math.round(mies / 6) / 2;
+  const kiedy = mies != null ? (mies >= 24 ? (lata % 1 ? `ok. ${String(lata).replace('.', ',')} roku` : `ok. ${lata} ${forma(lata, 'rok', 'lata', 'lat')}`) : `ok. ${mies} mies.`) : '';
+  const alarm = proc >= 90 || (mies != null && mies < 6);
+  return `<div class="card${alarm ? '' : ' muted'}" style="padding:6px 12px;font-size:13px;${alarm ? 'border-color:#f0625a' : ''}">🧾 Pamięć kasy fiskalnej ${esc(k.nr)}: ostatni RFD <b>${uzyte}</b> z ok. ${poj} (${proc}%) · zostało ${zostalo} raportów${kiedy ? `, przy obecnym tempie (${naRok} raportów w roku) wystarczy na ${kiedy}` : ''}.
+    ${alarm ? '<b style="color:#f0625a">Umów serwis na wymianę kasy, a potem dopisz nową kasę w Ustawienia → Kasa i nominały.</b>' : ''}</div>`;
+}
+function nastepnyNumer(rodzaj, rok, data) {
+  if (rodzaj === 'RFD') return String(maxRfdKasy(kasaDlaDaty(data || today())) + 1);
   const r = q1('SELECT max(CAST(numer AS INTEGER)) n FROM wpisy WHERE rodzaj=? AND rok=?', [rodzaj, rok]); return String((r.n || 0) + 1);
 }
-function numerZajety(rodzaj, numer, rok, pomijajId) {
-  if (rodzaj === 'RFD') return q1("SELECT * FROM wpisy WHERE rodzaj='RFD' AND numer=? AND id<>?", [numer, pomijajId || 0]);
+function numerZajety(rodzaj, numer, rok, pomijajId, data) {
+  if (rodzaj === 'RFD') return q1(`SELECT * FROM wpisy WHERE rodzaj='RFD' AND numer=? AND id<>?${KASA_SQL}`, [numer, pomijajId || 0, ...kasaPar(kasaDlaDaty(data || today()))]);
   if (rodzaj === 'KP' || rodzaj === 'KW') return q1('SELECT * FROM wpisy WHERE rodzaj=? AND rok=? AND numer=? AND id<>?', [rodzaj, rok, numer, pomijajId || 0]);
   return null;
 }
@@ -2523,6 +2571,7 @@ function viewKasa() {
   </div>
   <div id="zTel"></div>
   <div id="zRfm"></div>
+  ${biezacy ? kartaPamieci() : ''}
   <div class="tiles">
     <div class="tile"><div class="l">Z przeniesienia (stan na początek)</div><div class="v">${zl(pocz)}</div></div>
     <div class="tile"><div class="l">Przychód w miesiącu</div><div class="v">${zl(prz)}</div></div>
@@ -2611,7 +2660,7 @@ async function oknoTelefon() {
   const opis = r => { const nom = r.nominaly || {}; let s = 0;
     const czesc = typ => Object.entries(nom).filter(([g]) => (typy[g] || 'moneta') === typ).sort((a, b) => b[0] - a[0]).map(([g, n]) => { s += g * n; return `${n}×${nomLabel(+g)}`; }).join(', ');
     const b = czesc('banknot'), m = czesc('moneta'), suma = r2(s / 100), zg = Math.abs(suma - r.kwota) < 0.005;
-    const zajety = numerZajety('RFD', String(r.numer), +String(r.data).slice(0, 4), 0);
+    const zajety = numerZajety('RFD', String(r.numer), +String(r.data).slice(0, 4), 0, String(r.data));
     return `<tr><td><b>RFD ${esc(r.numer)}</b><br><span class="muted">${fmtDate(r.data)}</span></td><td class="num"><b>${zl(r.kwota)}</b></td>
       <td>${b ? 'Banknoty: ' + b + '<br>' : ''}${m ? 'Monety: ' + m + '<br>' : ''}${Object.keys(nom).length ? `<span style="color:${zg ? '#3fb950' : '#f0625a'}">${zg ? '✓ nominały się zgadzają' : `nominały ${zl(suma)} – różnica ${zl(r2(suma - r.kwota))}`}</span>` : '<span class="muted">bez nominałów</span>'}
       ${zajety ? `<br><span style="color:#f0625a">RFD ${esc(r.numer)} jest już w kasie (${fmtDate(zajety.data)})</span>` : ''}
@@ -2660,8 +2709,7 @@ async function pokazRfm(rok, mies, lista) {
     j = JSON.parse(await (await (await d.getFileHandle(nazwa + '.json')).getFile()).text()); } catch {}
   if (!$('#zRfm') || curY !== rok || curM !== mies) return;          // użytkownik zdążył zmienić miesiąc
   const rfd = lista.filter(w => w.rodzaj === 'RFD'), suma = r2(rfd.reduce((s, w) => s + w.przychod, 0));
-  const nry = rfd.map(w => parseInt(w.numer, 10)).filter(n => n > 0).sort((a, b) => a - b), brak = [];
-  for (let n = nry[0]; nry.length && n <= nry[nry.length - 1] && brak.length < 50; n++) if (!nry.includes(n)) brak.push(n);
+  const brak = brakiRfd(rfd);
   const teraz = new Date(), minal = rok * 12 + mies < teraz.getFullYear() * 12 + teraz.getMonth() + 1;
   if (!j) { box.innerHTML = minal ? `<div class="card muted" style="padding:8px 12px">📅 Raport miesięczny (RFM) za ${MIESIACE[mies - 1]} ${rok}: nie wysłano z formularza. Suma RFD w kasie: <b>${zl(suma)}</b> (${rfd.length} szt.)${brak.length ? ` · <span style="color:#f0625a">brakujące RFD: ${brak.join(', ')}</span>` : ''}</div>` : ''; return; }
   const roz = r2(j.kwota - suma), ok = Math.abs(roz) < 0.005;
@@ -2756,7 +2804,7 @@ const closeDlg = () => $('#dlg').close();
 function formWpis(w, opts = {}) {
   const nowy = !w.id; const R = RODZAJE[w.rodzaj]; const plus = R.strona === '+';
   const data = w.data || today(); const rok = +data.slice(0, 4);
-  const numer = w.numer ?? (['RFD', 'KP', 'KW'].includes(w.rodzaj) ? nastepnyNumer(w.rodzaj, rok) : '');
+  const numer = w.numer ?? (['RFD', 'KP', 'KW'].includes(w.rodzaj) ? nastepnyNumer(w.rodzaj, rok, data) : '');
   const kwota = w.przychod || w.rozchod || '';
   const fakt = w.id ? fakturyWpisu(w.id).map(f => f.faktura_nr).join('; ') : (w.faktury || '');
   const ruchy = w.id ? q('SELECT grosze, sum(ilosc) n FROM ruchy_nominalow WHERE wpis_id=? GROUP BY grosze', [w.id]) : [];
@@ -2827,7 +2875,7 @@ function formWpis(w, opts = {}) {
     return out;
   }
   const dataEl = $('#fData');
-  if (nowy && ['KP', 'KW'].includes(w.rodzaj)) dataEl.onchange = () => { $('#fNr').value = nastepnyNumer(w.rodzaj, +dataEl.value.slice(0, 4)); };
+  if (nowy && ['KP', 'KW', 'RFD'].includes(w.rodzaj) && (w.rodzaj !== 'RFD' || w.numer == null)) dataEl.onchange = () => { $('#fNr').value = nastepnyNumer(w.rodzaj, +dataEl.value.slice(0, 4), dataEl.value); };
 
   async function zapisz(drukuj) {
     const e = $('#fErr'); e.textContent = '';
@@ -2836,8 +2884,14 @@ function formWpis(w, opts = {}) {
     let kw = parseKwota($('#fKw').value);
     if (['RFD', 'KP', 'KW'].includes(w.rodzaj) && !nr) { e.textContent = 'Podaj numer dokumentu.'; return; }
     if (w.rodzaj === 'RFD' && !/^\d+$/.test(nr)) { e.textContent = 'Numer RFD to sama liczba, np. 1123.'; return; }
-    const zajety = numerZajety(w.rodzaj, nr, rk, w.id);
-    if (zajety) { e.textContent = `${R.symbol} ${nr}${w.rodzaj === 'RFD' ? '' : ' w ' + rk + ' r.'} już istnieje (z dnia ${fmtDate(zajety.data)}, ${zl(zajety.przychod || zajety.rozchod)}).`; return; }
+    const zajety = numerZajety(w.rodzaj, nr, rk, w.id, d);
+    if (zajety) { e.textContent = `${R.symbol} ${nr}${w.rodzaj === 'RFD' ? (kasyFiskalne().length > 1 ? ' (kasa ' + kasaDlaDaty(d).nr + ')' : '') : ' w ' + rk + ' r.'} już istnieje (z dnia ${fmtDate(zajety.data)}, ${zl(zajety.przychod || zajety.rozchod)}).`; return; }
+    if (w.rodzaj === 'RFD' && nowy) {   // ciągłość numeracji w obrębie kasy: dziura albo numer wstecz
+      const k = kasaDlaDaty(d), ost = maxRfdKasy(k), n = +nr;
+      if (ost && n > ost + 1 && !confirm(`Ostatni RFD w kasie to ${ost}. Wpisujesz ${n} – brakuje ${n - ost - 1 === 1 ? 'numeru ' + (ost + 1) : `numerów ${ost + 1}–${n - 1}`}.\nZapisać mimo to?`)) return;
+      if (ost && n < ost && !confirm(`Ostatni RFD w kasie to ${ost}, a wpisujesz wcześniejszy numer ${n}. Zapisać mimo to?`)) return;
+      if (!ost && kasyFiskalne().length > 1 && n !== 1 && !confirm(`To pierwszy raport kasy ${k.nr} – zwykle ma numer 1. Zapisać ${n}?`)) return;
+    }
     if (!(kw > 0)) { e.textContent = 'Podaj kwotę większą od zera.'; return; }
     const c = nomGridRead('fn'); const suma = r2(Object.entries(c).reduce((s, [g, n]) => s + g * n, 0) / 100);
     if (w.rodzaj === 'WPLATOMAT') { const n = Object.values(c).reduce((a, b) => a + b, 0); if (n > limit && !confirm(`To ${n} banknotów, a wpłatomat przyjmuje max ${limit} na raz. Zapisać mimo to?`)) return; }
@@ -3304,10 +3358,12 @@ function viewUstawienia() {
       <div class="bar" style="margin-top:10px"><label class="b sec" style="cursor:pointer">${setting('podpis_img') ? 'Zmień podpis…' : 'Wgraj podpis…'}<input type="file" id="pPlik" accept="image/png,image/jpeg,image/webp" hidden></label>
         ${setting('podpis_img') ? '<button class="b del" id="pDel">Usuń podpis</button>' : ''}</div></div>
     <div class="card"><b>Księga udziałów</b><p class="muted">Osoby i firmy do pól „Od kogo” / „Komu” pochodzą na bieżąco z Księgi udziałów (ten sam program) – ${countOsoby()} osób i firm.</p></div>
+    <div class="card" id="kasyF"></div>
     <div class="card"><b>Bilans otwarcia</b><p class="muted">Stan kasy przed pierwszą pozycją w bazie: ${zl(bilansKwota())} na dzień ${fmtDate(bilansData())}.${imp ? ` Historia przeniesiona z ${esc(imp.zrodlo)} (${imp.arkusze} miesięcy).` : ''}</p></div></div>
   <div class="card"><b>Nominały</b><p class="muted">Gdy NBP wprowadzi nowy nominał, dopisz go tutaj. Nieużywany nominał możesz wyłączyć.</p>
     <table class="nom">${nom.map(n => `<tr><td>${nomLabel(n.grosze)}</td><td>${n.typ}</td><td><label><input type="checkbox" data-na="${n.grosze}" ${n.aktywny ? 'checked' : ''}> aktywny</label></td></tr>`).join('')}</table>
     <div class="bar" style="margin-top:10px"><input id="nV" placeholder="wartość, np. 1000" style="width:130px"><select id="nT"><option value="banknot">banknot</option><option value="moneta">moneta</option></select><button class="b sec" id="nAdd">Dodaj nominał</button></div></div></div>`;
+  rysujKasyFiskalne();
   $('#uSave').onclick = async () => { ROOT.querySelectorAll('[data-s]').forEach(i => setSetting(i.dataset.s, i.value.trim())); await save(); };
   $('#pPlik').onchange = async e => {
     const f = e.target.files[0]; if (!f) return;
@@ -3322,6 +3378,40 @@ function viewUstawienia() {
 }
 
 
+
+/* Ustawienia → Kasy fiskalne: lista kas i dopisanie nowej po wymianie (numeracja RFD zaczyna się wtedy od 1) */
+function rysujKasyFiskalne() {
+  const box = $('#kasyF'); if (!box) return;
+  const k = kasyFiskalne(), dzis = kasaDlaDaty(today()).idx;
+  const ile = x => { const kk = kasaDlaDaty(x.od || '0000-00-00'); return q1(`SELECT count(*) n, min(CAST(numer AS INTEGER)) a, max(CAST(numer AS INTEGER)) b FROM wpisy WHERE rodzaj='RFD'${KASA_SQL}`, kasaPar(kk)); };
+  box.innerHTML = `<b>Kasy fiskalne</b><p class="muted">Raporty dobowe (RFD) numerują się osobno dla każdej kasy. Po wymianie kasy dopisz nową: od dnia jej pierwszego raportu numeracja RFD zaczyna się od 1 i nie myli się ze starą kasą. Numer unikatowy jest na dole każdego paragonu i raportu (np. EAP 2001208420).</p>
+    <table class="grid" style="width:auto"><tr><th>Numer unikatowy</th><th>Pracuje od</th><th>Pojemność (RFD)</th><th>Raporty w programie</th><th></th></tr>
+    ${k.map((x, i) => { const r = ile(x); return `<tr><td><input data-kf="nr" data-i="${i}" value="${esc(x.nr)}" style="width:150px"></td>
+      <td><input type="date" data-kf="od" data-i="${i}" value="${esc(x.od || '')}" ${i === 0 ? 'title="Pierwsza kasa: puste pole = od początku"' : ''}></td>
+      <td><input class="num" data-kf="pojemnosc" data-i="${i}" value="${+x.pojemnosc || POJEMNOSC_RFD}" style="width:80px"></td>
+      <td class="muted">${r.n ? `${r.n} szt., RFD ${r.a}–${r.b}` : 'brak'}${i === dzis ? ' · <b>w użyciu</b>' : ''}</td>
+      <td>${i > 0 ? `<button class="b del sm" data-kdel="${i}">Usuń</button>` : ''}</td></tr>`; }).join('')}</table>
+    <div class="bar" style="margin-top:10px"><button class="b sec" id="kfSave">Zapisz kasy</button><button class="b sec" id="kfAdd">+ Nowa kasa (po wymianie)</button></div>
+    <p class="muted" style="margin:6px 0 0">Pojemność 1830 to minimum z przepisów – kasa może pomieścić trochę więcej albo mniej. Program ostrzeże na ekranie Raport kasowy, gdy zostanie ok. 10% pamięci.</p>`;
+  const czytaj = () => { const out = k.map(x => ({ ...x }));
+    box.querySelectorAll('[data-kf]').forEach(i => { const o = out[+i.dataset.i], f = i.dataset.kf; o[f] = f === 'pojemnosc' ? (parseInt(i.value, 10) || POJEMNOSC_RFD) : i.value.trim(); });
+    return out; };
+  const zapiszK = async lista => {
+    for (const [i, x] of lista.entries()) { if (!x.nr) { alert('Wpisz numer unikatowy każdej kasy.'); return false; } if (i > 0 && !x.od) { alert(`Wpisz, od kiedy pracuje kasa ${x.nr}.`); return false; } }
+    const od = lista.slice(1).map(x => x.od); if (new Set(od).size !== od.length) { alert('Dwie kasy nie mogą zaczynać pracy tego samego dnia.'); return false; }
+    setSetting('kasy_fiskalne', JSON.stringify(lista)); await save(); rysujKasyFiskalne(); return true; };
+  $('#kfSave').onclick = () => zapiszK(czytaj());
+  $('#kfAdd').onclick = async () => {
+    const nr = (prompt('Numer unikatowy nowej kasy (z paragonu, np. EAP 2001208420):') || '').trim(); if (!nr) return;
+    const od = (prompt('Data pierwszego raportu dobowego nowej kasy (RRRR-MM-DD):', today()) || '').trim();
+    if (!/^\d{4}-\d\d-\d\d$/.test(od)) { alert('Podaj datę w postaci RRRR-MM-DD, np. 2029-03-15.'); return; }
+    const pozn = q1("SELECT count(*) n FROM wpisy WHERE rodzaj='RFD' AND data >= ?", [od]).n;
+    if (pozn && !confirm(`W programie jest ${pozn} RFD z datą ${fmtDate(od)} lub późniejszą – zostaną przypisane do nowej kasy. Na pewno?`)) return;
+    zapiszK([...czytaj(), { nr, od, pojemnosc:POJEMNOSC_RFD }]);
+  };
+  box.querySelectorAll('[data-kdel]').forEach(b => b.onclick = () => { const i = +b.dataset.kdel; const l = czytaj();
+    if (confirm(`Usunąć kasę ${l[i].nr} z listy? Jej raporty dobowe zostają w kasie i przejdą do poprzedniej kasy.`)) zapiszK(l.filter((_, j) => j !== i)); });
+}
 
 /* Podpis: obraz → PNG z przezroczystym tłem (jasne piksele znikają), przycięty do treści, maks. 600 px szerokości */
 function przygotujPodpis(plik) {
@@ -3718,6 +3808,8 @@ window.SHELL.poArchiwum = () => archLokalne.kopiuj(false).catch(e => { console.w
 /* ---- wersja z GitHuba: logowanie Google, dane na Dysku Google (dysk.js) ---- */
 async function startDysk(btn) {
   el('inny').classList.add('hidden');
+  const pokazKarte = () => document.documentElement.classList.add('gotowe');
+  setTimeout(pokazKarte, 3000);     // gdyby przejście do Google trwało dłużej – karta i tak się pokaże
   const info = t => { el('info').textContent = t; };
   const pokazKonto = mail => {
     el('konto').innerHTML = `${mail ? mail.replace(/[&<>"]/g, '') + ' · ' : ''}<a href="#" id="wylogujG">wyloguj Google</a>`;
@@ -3727,10 +3819,11 @@ async function startDysk(btn) {
     archLokalne.pokaz();
   };
   const otworz = async auto => {
-    btn.disabled = true; btn.style.visibility = auto === true ? 'hidden' : '';   // przy automatycznym otwieraniu przycisk się nie pokazuje
+    btn.disabled = true; btn.style.visibility = auto === true ? 'hidden' : 'visible';   // przy automatycznym otwieraniu przycisk się nie pokazuje
     info(auto ? 'Otwieram program…' : 'Łączę z Dyskiem Google…');
     try {
       await DYSK.zaloguj(auto === true);
+      pokazKarte();
       info('Łączę z Dyskiem Google…');
       const mail = await DYSK.kontoEmail();
       const gl = await DYSK.folderGlowny(false);
@@ -3739,7 +3832,7 @@ async function startDysk(btn) {
       if (!gotowe) {
         el('opisStartu').innerHTML = `Na Dysku Google konta <b>${mail.replace(/[&<>"]/g, '')}</b> nie ma jeszcze danych programu.<br>` +
           'Przenieś je z laptopa: kliknij przycisk i wskaż folder <b>D:\\MegaSync\\Manhattan\\Dokumenty</b>. Przeglądarka zapyta o zgodę – kliknij „Wyświetl pliki” i „Zapisz zmiany”.';
-        btn.textContent = 'Przenieś dane z laptopa na Dysk Google'; btn.disabled = false; btn.style.visibility = ''; info('');
+        btn.textContent = 'Przenieś dane z laptopa na Dysk Google'; btn.disabled = false; btn.style.visibility = 'visible'; pokazKarte(); info('');
         btn.onclick = async () => {
           btn.disabled = true;
           try { const r = await DYSK.przeniesZLaptopa(info);
@@ -3750,7 +3843,7 @@ async function startDysk(btn) {
       }
       pokazKonto(mail);
       await start(gl);
-    } catch (e) { btn.disabled = false; btn.style.visibility = ''; btn.textContent = 'Zaloguj kontem Google'; btn.onclick = () => otworz(false); info(e.message); }
+    } catch (e) { btn.disabled = false; btn.style.visibility = 'visible'; pokazKarte(); btn.textContent = 'Zaloguj kontem Google'; btn.onclick = () => otworz(false); info(e.message); }
   };
   btn.textContent = 'Zaloguj kontem Google'; btn.disabled = false; btn.onclick = () => otworz(false);
   await otworz(true);         // po cichu: zapamiętany klucz albo szybkie przejście przez Google bez klikania
@@ -3761,6 +3854,7 @@ window.SHELL._start = async (sql, dir) => { SQL = sql; await start(dir); };   //
 (async () => {
   SQL = await initSqlJs({ wasmBinary: Uint8Array.from(atob(window.SQL_WASM_B64), c => c.charCodeAt(0)) });
   const btn = el('btnStart');
+  if (!window.DYSK) document.documentElement.classList.remove('dysk');
   if (window.DYSK && location.protocol === 'https:') { await startDysk(btn); return; }
   if (SERWER) {                                   // uruchomiony skrótem – od razu, bez pytania o zgodę
     btn.classList.add('hidden'); el('inny').classList.add('hidden');
@@ -3783,7 +3877,7 @@ window.SHELL._start = async (sql, dir) => { SQL = sql; await start(dir); };   //
     try { await wybierz(); } catch (e) { if (e.name !== 'AbortError') alert('Nie udało się otworzyć folderu: ' + e.message); }
   };
   el('inny').onclick = async ev => { ev.preventDefault(); try { await wybierz(); } catch {} };
-})().catch(e => { el('info').textContent = 'Błąd uruchamiania: ' + e.message; });
+})().catch(e => { document.documentElement.classList.add('gotowe'); el('info').textContent = 'Błąd uruchamiania: ' + e.message; });
 })();
 
 </script>
