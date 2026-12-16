@@ -80,6 +80,21 @@ const stanyOdczytu = id => Object.fromEntries(q('SELECT * FROM woda_stany WHERE 
 
 const limitFv = () => { const r = q("SELECT wartosc FROM ustawienia WHERE klucz='woda_limit'")[0], v = r ? liczba(r.wartosc) : null; return v === null ? 20 : v; };   // zł netto
 
+// co czeka w buforze kiosku: kolejne okresy wstecz, aż do ostatniego zafakturowanego
+function bufor(lid, data) {
+  const out = [];
+  for (const p of q(`SELECT p.*, r.m3 AS fm3, r.netto, o.data FROM woda_pozycje p JOIN woda_rozliczenia r ON r.id=p.rozliczenie_id JOIN woda_odczyty o ON o.id=r.odczyt_id
+      WHERE p.licznik_id=? AND o.data<? ORDER BY o.data DESC`, [lid, data])) { if (!p.przenies) break; out.push({data: p.data, m3: p.zuzycie || 0, stawka: r2(p.netto / p.fm3), wspolna: p.kw_wspolna || 0}); }
+  return out;
+}
+/* Pozycje faktury: 1. woda wspólna (szt. × kwota), 2. zużycie (m³ × stawka). Okresy z bufora łączą się z bieżącym,
+   gdy kwota albo stawka jest ta sama; gdy inna – są osobną pozycją. */
+function pozycjeFaktury(okresy) {
+  const lacz = (nazwa, jm, cena, ile) => { const g = []; okresy.forEach((o, i) => { const c = cena(o), n = ile(o); if (!(c > 0 && n > 0)) return; let x = g.find(y => y.cena === c); if (!x) g.push(x = {nazwa, jm, cena: c, ilosc: 0, biezaca: false, daty: []}); x.ilosc = r3(x.ilosc + n); if (i === 0) x.biezaca = true; else x.daty.push(o.data); }); return g; };
+  return [...lacz('Woda wspólna', 'szt.', o => o.wspolna, () => 1), ...lacz('Zużycie wody i ścieków', 'm³', o => o.stawka, o => o.m3)]
+    .map(x => ({...x, opis: x.nazwa + (x.daty.length ? ` (${x.biezaca ? 'także ' : ''}odczyt z ${x.daty.map(fmtDate).join(', ')})` : ''), wartosc: r2(x.ilosc * x.cena)}));
+}
+
 /* ---------- obliczenie rozliczenia ----------
    sposob 'liczniki': woda wspólna = zużycie z liczników wspólnych (Socjal + Obwoźny) × stawka
    sposob 'faktura':  woda wspólna = faktura − zużycie kiosków (czyli razem z różnicą do faktury)
@@ -87,10 +102,10 @@ const limitFv = () => { const r = q("SELECT wartosc FROM ustawienia WHERE klucz=
    Bufor: kiosk dostaje fakturę dopiero, gdy bieżące kwoty + to, co czeka z poprzednich okresów, przekroczą limit netto (20 zł).
    Wspólna dzieli się po równo między kioski z jedynką. */
 function policz(R) {
-  const o = odczyt(R.odczyt_id), st = stanyOdczytu(o.id), lok = lokale(), stawka = R.m3 > 0 ? R.netto / R.m3 : 0;
+  const o = odczyt(R.odczyt_id), st = stanyOdczytu(o.id), lok = lokale(), stawka = R.m3 > 0 ? r2(R.netto / R.m3) : 0;   // stawka w groszach – tak jak na fakturze: m³ × cena = wartość
   const zapis = R.id ? Object.fromEntries(q('SELECT * FROM woda_pozycje WHERE rozliczenie_id=?', [R.id]).map(p => [p.licznik_id, p])) : {};
   const prev = q(`SELECT r.id, o.data FROM woda_rozliczenia r JOIN woda_odczyty o ON o.id=r.odczyt_id WHERE o.data<? ORDER BY o.data DESC LIMIT 1`, [o.data])[0];
-  const prz = prev ? Object.fromEntries(q('SELECT * FROM woda_pozycje WHERE rozliczenie_id=? AND przenies=1', [prev.id]).map(p => [p.licznik_id, p])) : {};
+  const prz = {}; for (const l of liczniki(true)) { const b = bufor(l.id, o.data); if (b.length) prz[l.id] = b; }
   const ks = [], wsp = [];
   for (const l of liczniki(true)) {
     if (!l.aktywny && !zapis[l.id] && !prz[l.id] && !st[l.id]) continue;
@@ -100,8 +115,8 @@ function policz(R) {
     w.udzial = zp ? zp.udzial : s && s.udzial !== null && s.udzial !== undefined ? s.udzial : (l.aktywny ? l.udzial : 0);
     w.najemca = zp ? zp.najemca : ((lok[l.nr] || {}).najemca || (lok[l.nr] || {}).co || '');
     w.kwZ = r2((z.m3 || 0) * stawka);
-    const p = prz[l.id];
-    w.pM3 = p ? r3((p.zuzycie || 0) + (p.prz_m3 || 0)) : 0; w.pZ = p ? r2(p.kw_zuzycie + p.prz_zuzycie) : 0; w.pW = p ? r2(p.kw_wspolna + p.prz_wspolna) : 0;
+    w.bufor = prz[l.id] || []; const bs = f => w.bufor.reduce((a, b) => a + f(b), 0);
+    w.pM3 = r3(bs(b => b.m3)); w.pZ = r2(bs(b => r2(b.m3 * b.stawka))); w.pW = r2(bs(b => b.wspolna));
     w.zapisane = zp;
     ks.push(w);
   }
@@ -110,9 +125,10 @@ function policz(R) {
   const limit = limitFv(), naKiosk = t => t === 'stala' ? r2(R.kwota_wspolna) : ile ? Math.max(0, r2((t === 'faktura' ? R.netto - kwK : sumW * stawka) / ile)) : 0;
   const wspolna = naKiosk(R.sposob);
   for (const w of ks) { w.kwW = w.udzial ? wspolna : 0; w.razem = r2(w.kwZ + w.kwW);
-    const suma = r2(w.razem + w.pZ + w.pW);
+    w.pozycje = pozycjeFaktury([{data: o.data, m3: w.m3 || 0, stawka, wspolna: w.kwW}, ...w.bufor]);
+    const suma = w.suma = r2(w.pozycje.reduce((a, x) => a + x.wartosc, 0));
     w.przenies = !w.l.aktywny || !suma ? 0 : R.przen && R.przen[w.l.id] !== undefined ? R.przen[w.l.id] : w.zapisane && !R.przelicz ? w.zapisane.przenies : suma > limit ? 0 : 1;
-    w.doZaplaty = w.przenies || !w.l.aktywny ? 0 : r2(w.razem + w.pZ + w.pW); }
+    w.doZaplaty = w.przenies || !w.l.aktywny ? 0 : suma; }
   const obciazenie = r2(ks.reduce((a, w) => a + (w.l.aktywny ? w.razem : 0), 0));
   return {limit, o, prev, ks, wsp, stawka, ile, sumK, sumW, kwK, wspolna, naL: naKiosk('liczniki'), naF: naKiosk('faktura'), obciazenie, roznica: r2(R.netto - obciazenie),
     bledy: [...ks, ...wsp].filter(w => w.uwaga && !w.info), skoki: [...ks, ...wsp].filter(w => w.skok)};
@@ -247,17 +263,17 @@ function formRozliczenie(R) {
       ${P.ks.map(w => `<tr><td class="num"><b>${w.l.nr ?? esc(w.l.nazwa)}</b></td><td>${esc(w.najemca)}</td><td class="num">${w.pop ? f3(w.pop.stan) : ''}</td><td class="num">${w.s ? f3(w.s.stan) : ''}</td>
         <td class="num" ${w.skok ? 'style="color:var(--warn)"' : ''}>${w.m3 === null ? `<span style="color:var(--warn)">${w.uwaga}</span>` : !w.l.ma_licznik ? '<span class="muted">bez licznika</span>' : f3(w.m3) + (w.info ? ' 🔁' : '')}</td><td class="num">${fmtNum(w.kwZ)}</td><td class="num">${w.udzial ? fmtNum(w.kwW) : '–'}</td>
         <td class="num">${w.pZ || w.pW ? `${fmtNum(r2(w.pZ + w.pW))}<br><span class="muted">${f3(w.pM3)} m³: ${fmtNum(w.pZ)}, wspólna ${fmtNum(w.pW)}</span>` : ''}</td>
-        <td style="text-align:center"><input type="checkbox" data-prz="${w.l.id}" ${w.przenies ? 'checked' : ''} ${w.l.aktywny && (w.razem || w.pZ || w.pW) ? '' : 'disabled'}></td><td class="num"><b>${!w.l.aktywny ? '<span class="muted">nie fakturować' : w.przenies ? `<span class="muted">bufor ${fmtNum(r2(w.razem + w.pZ + w.pW))}</span>` : w.doZaplaty ? fmtNum(w.doZaplaty) : ''}</b>${w.doZaplaty ? `<br><span class="muted">zużycie ${fmtNum(r2(w.kwZ + w.pZ))}, wspólna ${fmtNum(r2(w.kwW + w.pW))}</span>` : ''}</td><td class="num">${w.doZaplaty ? fmtNum(vat(w.doZaplaty)) : ''}</td></tr>`).join('')}
+        <td style="text-align:center"><input type="checkbox" data-prz="${w.l.id}" ${w.przenies ? 'checked' : ''} ${w.l.aktywny && (w.razem || w.pZ || w.pW) ? '' : 'disabled'}></td><td class="num"><b>${!w.l.aktywny ? '<span class="muted">nie fakturować' : w.przenies ? `<span class="muted">bufor ${fmtNum(w.suma)}</span>` : w.doZaplaty ? fmtNum(w.doZaplaty) : ''}</b>${w.doZaplaty ? `<br><span class="muted" style="white-space:nowrap">${w.pozycje.map(x => `${x.jm === 'szt.' ? 'wspólna' : 'zużycie'} ${x.jm === 'szt.' ? x.ilosc + ' szt.' : f3(x.ilosc) + ' m³'} × ${fmtNum(x.cena)}`).join('<br>')}</span>` : ''}</td><td class="num">${w.doZaplaty ? fmtNum(vat(w.doZaplaty)) : ''}</td></tr>`).join('')}
       <tr><td></td><td><b>Razem</b></td><td></td><td></td><td class="num"><b>${f3(P.sumK)}</b></td><td class="num"><b>${fmtNum(P.kwK)}</b></td><td class="num"><b>${fmtNum(sF('kwW'))}</b></td><td class="num"><b>${fmtNum(r2(sF('pZ') + sF('pW')))}</b></td><td></td><td class="num"><b>${fmtNum(doZ)}</b></td><td></td></tr></tbody></table></div>`;
     const doFv = P.ks.filter(w => w.doZaplaty > 0);
     $('#wDruk').innerHTML = `<h3>Rozliczenie wody i ścieków – lista do faktur</h3><p class="intro">Faktura ${esc(R.faktura || '')}, odczyt z ${fmtDate(P.o.data)}. Stawka ${zl(P.stawka)}/m³ netto, woda wspólna ${zl(P.wspolna)} netto na kiosk.</p>
-      <table><thead><tr><th>Kiosk</th><th>Najemca</th><th>m³</th><th>1. Zużycie netto</th><th>2. Woda wspólna netto</th><th>w tym z bufora</th><th>Razem netto</th><th>Brutto</th></tr></thead><tbody>${doFv.map(w => `<tr><td>${w.l.nr ?? esc(w.l.nazwa)}</td><td>${esc(w.najemca)}</td><td class="num">${f3((w.m3 || 0) + w.pM3)}</td>${[r2(w.kwZ + w.pZ), r2(w.kwW + w.pW), r2(w.pZ + w.pW), w.doZaplaty, vat(w.doZaplaty)].map(x => `<td class="num">${fmtNum(x)}</td>`).join('')}</tr>`).join('')}</tbody></table>
-      <p>Na fakturze dwie pozycje: 1. zużycie własne, 2. woda wspólna. Obie zawierają kwoty z bufora (po stawkach ze swojego okresu).</p>
+      <table><thead><tr><th>Kiosk</th><th>Najemca</th><th>Pozycja na fakturze</th><th>Ilość</th><th>Cena netto</th><th>Wartość netto</th><th>Razem netto</th><th>Brutto</th></tr></thead><tbody>${doFv.map(w => w.pozycje.map((x, i) => { const rs = `rowspan="${w.pozycje.length}"`;
+        return `<tr>${i ? '' : `<td ${rs}><b>${w.l.nr ?? esc(w.l.nazwa)}</b></td><td ${rs}>${esc(w.najemca)}</td>`}<td>${esc(x.opis)}</td><td class="num">${x.jm === 'szt.' ? x.ilosc : f3(x.ilosc)} ${x.jm}</td><td class="num">${fmtNum(x.cena)}</td><td class="num">${fmtNum(x.wartosc)}</td>${i ? '' : `<td class="num" ${rs}><b>${fmtNum(w.doZaplaty)}</b></td><td class="num" ${rs}>${fmtNum(vat(w.doZaplaty))}</td>`}</tr>`; }).join('')).join('')}</tbody></table>
       <p>W buforze, bez faktury w tym okresie: ${P.ks.filter(w => w.przenies).map(w => w.l.nr ?? esc(w.l.nazwa)).join(', ') || 'brak'}.</p>`;
     root.querySelectorAll('[data-prz]').forEach(c => c.onchange = () => { R.przen[c.dataset.prz] = c.checked ? 1 : 0; const y = $('.wrap').scrollTop; rysuj(); $('.wrap').scrollTop = y; });
     $('#wPrint').onclick = () => window.print();
     $('#wXls').onclick = () => { const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([['Kiosk', 'Najemca', 'Poprzedni stan', 'Obecny stan', 'Zużycie m³', 'Stawka', 'Za zużycie', 'Wspólna', 'Z bufora', 'W buforze', 'Netto do faktury', 'Brutto'],
-      ...P.ks.map(w => [w.l.nr ?? w.l.nazwa, w.najemca, w.pop ? w.pop.stan : null, w.s ? w.s.stan : null, w.m3, r2(P.stawka), w.kwZ, w.kwW, r2(w.pZ + w.pW), w.przenies ? 'tak' : '', w.doZaplaty, vat(w.doZaplaty)])]), 'Rozliczenie'); XLSX.writeFile(wb, `Rozliczenie wody ${P.o.data}.xlsx`); };
+      ...P.ks.map(w => [w.l.nr ?? w.l.nazwa, w.najemca, w.pop ? w.pop.stan : null, w.s ? w.s.stan : null, w.m3, r2(P.stawka), w.kwZ, w.kwW, r2(w.pZ + w.pW), w.przenies ? 'tak' : '', w.doZaplaty, vat(w.doZaplaty)])]), 'Rozliczenie'); XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([['Kiosk', 'Najemca', 'Pozycja', 'Ilość', 'J.m.', 'Cena netto', 'Wartość netto'], ...doFv.flatMap(w => w.pozycje.map(x => [w.l.nr ?? w.l.nazwa, w.najemca, x.opis, x.ilosc, x.jm, x.cena, x.wartosc]))]), 'Pozycje faktur'); XLSX.writeFile(wb, `Rozliczenie wody ${P.o.data}.xlsx`); };
     $('#wZap').onclick = () => zapiszRozliczenie(R, P);
     if (R.id) $('#wDel').onclick = () => { if (nowsze(P.o.data) && !confirm('Istnieje już nowsze rozliczenie, które mogło przejąć kwoty przeniesione z tego. Usunąć mimo to?')) return;
       if (!confirm(`Usunąć rozliczenie z ${fmtDate(P.o.data)}? Odczyt liczników zostaje.`)) return;
