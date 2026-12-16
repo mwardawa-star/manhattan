@@ -156,6 +156,14 @@ function rozbierzFakture(t) {
   t = t.replace(/[  ]/g, ' ').replace(/\s+/g, ' ');
   const g = (re, n = 1) => { const m = re.exec(t); return m ? m[n].trim() : null; }, iso = s => s ? s.split('.').reverse().join('-') : null;
   const kw = '(\\d{1,3}(?: \\d{3})*,\\d\\d)';
+  if (/Numer KSeF:/.test(t)) {       // wydruk z KSeF – inny układ niż faktura z e-BOK
+    const poz = n => new RegExp(n + '\\s+\\d+,\\d\\d\\s+(\\d+(?:,\\d+)?)\\s+m[3³]');
+    return {faktura: g(/Numer Faktury:?\s+([A-Z]?\d{0,3}\s?\d+\/\d+)/i) || g(/Rozliczenie do faktury nr\s+([A-Z]?\d{0,3}\s?\d+\/\d+)/),
+      data_faktury: iso(g(/Data wystawienia[^:]*:\s*(\d\d\.\d\d\.\d{4})/)),
+      okres_od: iso(g(/Zużycie za okres\s+(\d\d\.\d\d\.\d{4})/)), okres_do: iso(g(/Zużycie za okres\s+\d\d\.\d\d\.\d{4}\s*-\s*(\d\d\.\d\d\.\d{4})/)),
+      m3: liczba(g(poz('Dostawa wody'))), scieki: liczba(g(poz('Odbiór ścieków'))),
+      netto: liczba(g(new RegExp('Kwota brutto\\s+1\\s+8%(?: lub 7%)? ' + kw + ' ' + kw + ' ' + kw))), brutto: liczba(g(new RegExp('Kwota należności ogółem:\\s+' + kw)))};
+  }
   return {faktura: g(/Faktura nr\s+([A-Z]?\d{0,3}\s?\d+\/\d+)/), data_faktury: iso(g(/Data wystawienia faktury\s+(\d\d\.\d\d\.\d{4})/)),
     okres_od: iso(g(/Zużycie za okres\s+(\d\d\.\d\d\.\d{4})/)), okres_do: iso(g(/Zużycie za okres\s+\d\d\.\d\d\.\d{4}\s*-\s*(\d\d\.\d\d\.\d{4})/)),
     m3: liczba(g(/Dostawa wody\s+(?:[\d.]+\s+)?m³\s+(\d+(?:,\d+)?)/)), scieki: liczba(g(/Odbiór ścieków\s+(?:[\d.]+\s+)?m³\s+(\d+(?:,\d+)?)/)),
@@ -195,7 +203,7 @@ function formRozliczenie(R) {
     <div class="form"><label>Numer faktury<input id="wFv"></label><label>Data faktury<input type="date" id="wDf"></label><label>Okres od<input type="date" id="wOd"></label><label>Okres do<input type="date" id="wDo"></label>
       <label>Zużycie z faktury (m³)<input id="wM3" inputmode="decimal"></label><label>Kwota netto razem (zł)<input id="wNe" inputmode="decimal"></label>
       <label>Odczyt liczników<select id="wOdcz">${od.map(o => `<option value="${o.id}" ${o.id === R.odczyt_id ? 'selected' : ''}>${fmtDate(o.data)}</option>`).join('')}</select></label>
-      <label>Woda wspólna (dzielona na jedynki)<select id="wSp"><option value="liczniki">z liczników Socjal + Obwoźny</option><option value="faktura">faktura minus kioski (z różnicą)</option><option value="stala">stała kwota na kiosk</option></select></label>
+      <label>Woda wspólna (dzielona na jedynki)<select id="wSp"><option value="liczniki">z liczników Socjal + Obwoźny</option><option value="faktura">faktura minus kioski (z różnicą)</option><option value="stala">kwota wpisana ręcznie</option></select></label>
       <label id="wKwL">Woda wspólna na kiosk netto (zł)<input id="wKw" inputmode="decimal"></label></div></fieldset>
     <div id="wWynik"></div></div><div class="print-only report" id="wDruk"></div>`;
   const pola = {wFv: 'faktura', wDf: 'data_faktury', wOd: 'okres_od', wDo: 'okres_do'};
@@ -239,11 +247,12 @@ function formRozliczenie(R) {
       ${P.ks.map(w => `<tr><td class="num"><b>${w.l.nr ?? esc(w.l.nazwa)}</b></td><td>${esc(w.najemca)}</td><td class="num">${w.pop ? f3(w.pop.stan) : ''}</td><td class="num">${w.s ? f3(w.s.stan) : ''}</td>
         <td class="num" ${w.skok ? 'style="color:var(--warn)"' : ''}>${w.m3 === null ? `<span style="color:var(--warn)">${w.uwaga}</span>` : !w.l.ma_licznik ? '<span class="muted">bez licznika</span>' : f3(w.m3) + (w.info ? ' 🔁' : '')}</td><td class="num">${fmtNum(w.kwZ)}</td><td class="num">${w.udzial ? fmtNum(w.kwW) : '–'}</td>
         <td class="num">${w.pZ || w.pW ? `${fmtNum(r2(w.pZ + w.pW))}<br><span class="muted">${f3(w.pM3)} m³: ${fmtNum(w.pZ)}, wspólna ${fmtNum(w.pW)}</span>` : ''}</td>
-        <td style="text-align:center"><input type="checkbox" data-prz="${w.l.id}" ${w.przenies ? 'checked' : ''} ${w.l.aktywny && (w.razem || w.pZ || w.pW) ? '' : 'disabled'}></td><td class="num"><b>${!w.l.aktywny ? '<span class="muted">nie fakturować' : w.przenies ? `<span class="muted">bufor ${fmtNum(r2(w.razem + w.pZ + w.pW))}</span>` : w.doZaplaty ? fmtNum(w.doZaplaty) : ''}</b></td><td class="num">${w.doZaplaty ? fmtNum(vat(w.doZaplaty)) : ''}</td></tr>`).join('')}
+        <td style="text-align:center"><input type="checkbox" data-prz="${w.l.id}" ${w.przenies ? 'checked' : ''} ${w.l.aktywny && (w.razem || w.pZ || w.pW) ? '' : 'disabled'}></td><td class="num"><b>${!w.l.aktywny ? '<span class="muted">nie fakturować' : w.przenies ? `<span class="muted">bufor ${fmtNum(r2(w.razem + w.pZ + w.pW))}</span>` : w.doZaplaty ? fmtNum(w.doZaplaty) : ''}</b>${w.doZaplaty ? `<br><span class="muted">zużycie ${fmtNum(r2(w.kwZ + w.pZ))}, wspólna ${fmtNum(r2(w.kwW + w.pW))}</span>` : ''}</td><td class="num">${w.doZaplaty ? fmtNum(vat(w.doZaplaty)) : ''}</td></tr>`).join('')}
       <tr><td></td><td><b>Razem</b></td><td></td><td></td><td class="num"><b>${f3(P.sumK)}</b></td><td class="num"><b>${fmtNum(P.kwK)}</b></td><td class="num"><b>${fmtNum(sF('kwW'))}</b></td><td class="num"><b>${fmtNum(r2(sF('pZ') + sF('pW')))}</b></td><td></td><td class="num"><b>${fmtNum(doZ)}</b></td><td></td></tr></tbody></table></div>`;
     const doFv = P.ks.filter(w => w.doZaplaty > 0);
     $('#wDruk').innerHTML = `<h3>Rozliczenie wody i ścieków – lista do faktur</h3><p class="intro">Faktura ${esc(R.faktura || '')}, odczyt z ${fmtDate(P.o.data)}. Stawka ${zl(P.stawka)}/m³ netto, woda wspólna ${zl(P.wspolna)} netto na kiosk.</p>
-      <table><thead><tr><th>Kiosk</th><th>Najemca</th><th>Zużycie m³</th><th>Za zużycie</th><th>Wspólna</th><th>Z bufora</th><th>Netto</th><th>Brutto</th></tr></thead><tbody>${doFv.map(w => `<tr><td>${w.l.nr ?? esc(w.l.nazwa)}</td><td>${esc(w.najemca)}</td><td class="num">${f3(w.m3 || 0)}</td>${[w.kwZ, w.kwW, r2(w.pZ + w.pW), w.doZaplaty, vat(w.doZaplaty)].map(x => `<td class="num">${fmtNum(x)}</td>`).join('')}</tr>`).join('')}</tbody></table>
+      <table><thead><tr><th>Kiosk</th><th>Najemca</th><th>m³</th><th>1. Zużycie netto</th><th>2. Woda wspólna netto</th><th>w tym z bufora</th><th>Razem netto</th><th>Brutto</th></tr></thead><tbody>${doFv.map(w => `<tr><td>${w.l.nr ?? esc(w.l.nazwa)}</td><td>${esc(w.najemca)}</td><td class="num">${f3((w.m3 || 0) + w.pM3)}</td>${[r2(w.kwZ + w.pZ), r2(w.kwW + w.pW), r2(w.pZ + w.pW), w.doZaplaty, vat(w.doZaplaty)].map(x => `<td class="num">${fmtNum(x)}</td>`).join('')}</tr>`).join('')}</tbody></table>
+      <p>Na fakturze dwie pozycje: 1. zużycie własne, 2. woda wspólna. Obie zawierają kwoty z bufora (po stawkach ze swojego okresu).</p>
       <p>W buforze, bez faktury w tym okresie: ${P.ks.filter(w => w.przenies).map(w => w.l.nr ?? esc(w.l.nazwa)).join(', ') || 'brak'}.</p>`;
     root.querySelectorAll('[data-prz]').forEach(c => c.onchange = () => { R.przen[c.dataset.prz] = c.checked ? 1 : 0; const y = $('.wrap').scrollTop; rysuj(); $('.wrap').scrollTop = y; });
     $('#wPrint').onclick = () => window.print();
