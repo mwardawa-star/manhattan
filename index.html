@@ -385,6 +385,13 @@ a { color:#8cbcff; }
 #appR span[style*="#1a7f37"] { color:var(--ok) !important; }
 #appR span[style*="#c00"] { color:var(--warn) !important; }
 
+/* tabele wody: pierwsza kolumna i nagłówek zawsze widoczne przy przewijaniu */
+#appK .wrap.przyp table.grid { display:table; overflow:visible; border-collapse:separate; border-spacing:0; }
+#appK .wrap.przyp table.grid th, #appK .wrap.przyp table.grid td { border-width:0 1px 1px 0; }
+#appK .wrap.przyp table.grid th { position:sticky; top:0; z-index:2; }
+#appK .wrap.przyp table.grid td:first-child { position:sticky; left:0; z-index:1; background:var(--pow2); white-space:nowrap; box-shadow:2px 0 4px #0006; }
+#appK .wrap.przyp table.grid th:first-child { left:0; z-index:3; box-shadow:2px 0 4px #0006; }
+
 /* kartki papieru – białe, czarny tekst */
 #appK .umowa, #appK .pismo, #appK .report, #appK .koperta { color:#1b1f24; --warn:#b3261e; --brd:#c9ced6; --acc2:#e8f0fb; }
 #appK .umowa, #appK .pismo, #appK .report { border-color:#000; box-shadow:0 2px 14px #0008; }
