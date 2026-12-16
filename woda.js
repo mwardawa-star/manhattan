@@ -26,10 +26,11 @@ function migrate() {
   if (!q("SELECT name FROM sqlite_master WHERE type='table' AND name='woda_liczniki'").length) {
     bazaK(() => {
       run(`CREATE TABLE woda_liczniki (id INTEGER PRIMARY KEY AUTOINCREMENT, typ TEXT NOT NULL, nr INTEGER, nazwa TEXT NOT NULL UNIQUE,
-        udzial INTEGER NOT NULL DEFAULT 1, aktywny INTEGER NOT NULL DEFAULT 1)`);          // typ: kiosk | wspolny; udzial: 1 = płaci za wodę wspólną
+        ma_licznik INTEGER NOT NULL DEFAULT 1, udzial INTEGER NOT NULL DEFAULT 1, aktywny INTEGER NOT NULL DEFAULT 1)`);
+      // typ: kiosk | wspolny; ma_licznik 0 = kiosk bez licznika (tylko woda wspólna); udzial 1 = płaci za wodę wspólną; aktywny 0 = nie odczytujemy i nie fakturujemy
       run(`CREATE TABLE woda_odczyty (id INTEGER PRIMARY KEY AUTOINCREMENT, data TEXT NOT NULL UNIQUE, zrodlo TEXT, kiedy TEXT)`);
       run(`CREATE TABLE woda_stany (odczyt_id INTEGER NOT NULL, licznik_id INTEGER NOT NULL, stan REAL NOT NULL,
-        wymiana INTEGER NOT NULL DEFAULT 0, stary_koniec REAL, nowy_start REAL, przenies INTEGER, PRIMARY KEY (odczyt_id, licznik_id))`);
+        wymiana INTEGER NOT NULL DEFAULT 0, stary_koniec REAL, nowy_start REAL, przenies INTEGER, udzial INTEGER, PRIMARY KEY (odczyt_id, licznik_id))`);
       run(`CREATE TABLE woda_rozliczenia (id INTEGER PRIMARY KEY AUTOINCREMENT, odczyt_id INTEGER NOT NULL UNIQUE, faktura TEXT, data_faktury TEXT,
         okres_od TEXT, okres_do TEXT, m3 REAL NOT NULL, netto REAL NOT NULL, sposob TEXT NOT NULL, plik TEXT, zapisano TEXT)`);
       run(`CREATE TABLE woda_pozycje (rozliczenie_id INTEGER NOT NULL, licznik_id INTEGER NOT NULL, najemca TEXT, udzial INTEGER, zuzycie REAL,
@@ -46,6 +47,7 @@ function dodajLicznik(typ, nr, nazwa) { run('INSERT INTO woda_liczniki(typ,nr,na
 
 /* ---------- dane ---------- */
 const liczniki = (wszystkie = false) => q(`SELECT * FROM woda_liczniki ${wszystkie ? '' : 'WHERE aktywny=1'} ORDER BY typ='wspolny', nr, id`);
+const zLicznikiem = () => liczniki().filter(l => l.ma_licznik);
 const odczyty = () => q('SELECT * FROM woda_odczyty ORDER BY data DESC');
 const odczyt = id => q('SELECT * FROM woda_odczyty WHERE id=?', [id])[0];
 function lokale() {       // nr kiosku → {najemca, co} – na żywo z tabeli „Kioski i pomieszczenia”
@@ -87,11 +89,11 @@ function policz(R) {
   const prz = prev ? Object.fromEntries(q('SELECT * FROM woda_pozycje WHERE rozliczenie_id=? AND przenies=1', [prev.id]).map(p => [p.licznik_id, p])) : {};
   const ks = [], wsp = [];
   for (const l of liczniki(true)) {
-    if (!l.aktywny && !zapis[l.id] && !prz[l.id]) continue;
-    const pop = poprzedni(l.id, o.data), s = st[l.id], z = zuzycie(s, pop), zp = zapis[l.id];
+    if (!l.aktywny && !zapis[l.id] && !prz[l.id] && !st[l.id]) continue;
+    const pop = l.ma_licznik ? poprzedni(l.id, o.data) : null, s = st[l.id], z = l.ma_licznik ? zuzycie(s, pop) : {m3: 0, uwaga: 'bez licznika', info: true}, zp = zapis[l.id];
     const w = {l, pop, s, m3: z.m3, uwaga: z.uwaga, info: z.info, skok: skok(z.m3, srednia(l.id, o.data))};
     if (l.typ === 'wspolny') { wsp.push(w); continue; }
-    w.udzial = zp ? zp.udzial : (l.aktywny ? l.udzial : 0);
+    w.udzial = zp ? zp.udzial : s && s.udzial !== null && s.udzial !== undefined ? s.udzial : (l.aktywny ? l.udzial : 0);
     w.najemca = zp ? zp.najemca : ((lok[l.nr] || {}).najemca || (lok[l.nr] || {}).co || '');
     w.kwZ = r2((z.m3 || 0) * stawka);
     const p = prz[l.id];
@@ -99,14 +101,15 @@ function policz(R) {
     w.przenies = R.przen && R.przen[l.id] !== undefined ? R.przen[l.id] : zp ? zp.przenies
       : s && s.przenies !== null && s.przenies !== undefined ? s.przenies
       : (w.udzial && !p && (z.m3 || 0) < 1 ? 1 : 0);            // podpowiedź: zużycie poniżej 1 m³ i nic nie czeka z poprzedniego okresu
+    if (!l.aktywny) w.przenies = 0;
     ks.push(w);
   }
   const ile = ks.filter(w => w.udzial).length, sumK = r3(ks.reduce((a, w) => a + (w.m3 || 0), 0)), sumW = r3(wsp.reduce((a, w) => a + (w.m3 || 0), 0));
   const kwK = r2(ks.reduce((a, w) => a + w.kwZ, 0));
   const naKiosk = t => ile ? Math.max(0, r2((t === 'faktura' ? R.netto - kwK : sumW * stawka) / ile)) : 0;
   const wspolna = naKiosk(R.sposob);
-  for (const w of ks) { w.kwW = w.udzial ? wspolna : 0; w.razem = r2(w.kwZ + w.kwW); w.doZaplaty = w.przenies ? 0 : r2(w.razem + w.pZ + w.pW); }
-  const obciazenie = r2(ks.reduce((a, w) => a + w.razem, 0));
+  for (const w of ks) { w.kwW = w.udzial ? wspolna : 0; w.razem = r2(w.kwZ + w.kwW); w.doZaplaty = w.przenies || !w.l.aktywny ? 0 : r2(w.razem + w.pZ + w.pW); }
+  const obciazenie = r2(ks.reduce((a, w) => a + (w.l.aktywny ? w.razem : 0), 0));
   return {o, prev, ks, wsp, stawka, ile, sumK, sumW, kwK, wspolna, naL: naKiosk('liczniki'), naF: naKiosk('faktura'), obciazenie, roznica: r2(R.netto - obciazenie),
     bledy: [...ks, ...wsp].filter(w => w.uwaga && !w.info), skoki: [...ks, ...wsp].filter(w => w.skok)};
 }
@@ -120,7 +123,7 @@ async function listaDlaTelefonu() {       // telefon nie pobiera bazy wspólnik�
   try {
     const lok = lokale(), jutro = '9999-12-31', ost = odczyty()[0];
     const j = {wersja: 1, kiedy: new Date().toISOString(), ostatni: ost ? ost.data : null,
-      liczniki: liczniki().map(l => { const p = poprzedni(l.id, jutro); return {id: l.id, typ: l.typ, nazwa: l.nazwa, opis: (lok[l.nr] || {}).co || '', stan: p ? p.stan : null, data: p ? p.data : null, srednia: srednia(l.id, jutro)}; })};
+      liczniki: zLicznikiem().map(l => { const p = poprzedni(l.id, jutro); return {id: l.id, typ: l.typ, nazwa: l.nazwa, opis: (lok[l.nr] || {}).co || '', stan: p ? p.stan : null, data: p ? p.data : null, srednia: srednia(l.id, jutro)}; })};
     await zapiszPlik(await katalog(), PLIK_L, new Blob([JSON.stringify(j)], {type: 'application/json'}));
   } catch (e) { console.warn('Woda: lista dla telefonu', e); }
 }
@@ -212,6 +215,7 @@ function formRozliczenie(R) {
     if (P.bledy.length) uw.push('Bez policzonego zużycia: ' + P.bledy.map(w => `${esc(w.l.nazwa)} (${w.uwaga})`).join(', ') + '.');
     if (P.skoki.length) uw.push('Nietypowo duże zużycie: ' + P.skoki.map(w => `${esc(w.l.nazwa)} (${f3(w.m3)} m³)`).join(', ') + '.');
     if (R.m3 > 0 && P.sumK + P.sumW > R.m3) uw.push(`Liczniki pokazały razem ${f3(P.sumK + P.sumW)} m³, więcej niż faktura (${fmtNum(R.m3)} m³).`);
+    const bezFv = P.ks.filter(w => !w.l.aktywny && w.razem); if (bezFv.length) uw.push('Nierozliczany, kwoty nikt nie pokrywa: ' + bezFv.map(w => `${esc(w.l.nazwa)} (${zl(w.razem)})`).join(', ') + '.');
     const sF = k => r2(P.ks.reduce((a, w) => a + (w[k] || 0), 0)), doZ = sF('doZaplaty');
     $('#wWynik').innerHTML = `${uw.length ? `<div class="card" style="border-color:#d6a72b">${uw.map(u => '⚠ ' + u).join('<br>')}</div>` : ''}
       <div class="card"><table style="border-spacing:18px 3px;margin:-3px -18px"><tbody>
@@ -225,9 +229,9 @@ function formRozliczenie(R) {
         <span class="muted">Kolumna „przenieś”: kiosk nie dostaje teraz faktury, kwota przechodzi na następny okres.</span>${R.id ? '<button class="b del" id="wDel" style="margin-left:auto">Usuń</button>' : ''}</div>
       <div class="wrap"><table class="grid"><thead><tr><th>Kiosk</th><th>Najemca</th><th>Poprzedni</th><th>Obecny</th><th>Zużycie m³</th><th>Za zużycie</th><th>Wspólna</th><th>Z poprzedniego okresu</th><th>Przenieś</th><th>Do faktury netto</th><th>Brutto (${VAT}%)</th></tr></thead><tbody>
       ${P.ks.map(w => `<tr><td class="num"><b>${w.l.nr ?? esc(w.l.nazwa)}</b></td><td>${esc(w.najemca)}</td><td class="num">${w.pop ? f3(w.pop.stan) : ''}</td><td class="num">${w.s ? f3(w.s.stan) : ''}</td>
-        <td class="num" ${w.skok ? 'style="color:var(--warn)"' : ''}>${w.m3 === null ? `<span style="color:var(--warn)">${w.uwaga}</span>` : f3(w.m3) + (w.info ? ' 🔁' : '')}</td><td class="num">${fmtNum(w.kwZ)}</td><td class="num">${w.udzial ? fmtNum(w.kwW) : '–'}</td>
+        <td class="num" ${w.skok ? 'style="color:var(--warn)"' : ''}>${w.m3 === null ? `<span style="color:var(--warn)">${w.uwaga}</span>` : !w.l.ma_licznik ? '<span class="muted">bez licznika</span>' : f3(w.m3) + (w.info ? ' 🔁' : '')}</td><td class="num">${fmtNum(w.kwZ)}</td><td class="num">${w.udzial ? fmtNum(w.kwW) : '–'}</td>
         <td class="num">${w.pZ || w.pW ? `${fmtNum(r2(w.pZ + w.pW))}<br><span class="muted">${f3(w.pM3)} m³: ${fmtNum(w.pZ)}, wspólna ${fmtNum(w.pW)}</span>` : ''}</td>
-        <td style="text-align:center"><input type="checkbox" data-prz="${w.l.id}" ${w.przenies ? 'checked' : ''} ${w.razem || w.pZ || w.pW ? '' : 'disabled'}></td><td class="num"><b>${w.przenies ? '<span class="muted">przeniesione</span>' : w.doZaplaty ? fmtNum(w.doZaplaty) : ''}</b></td><td class="num">${w.doZaplaty ? fmtNum(vat(w.doZaplaty)) : ''}</td></tr>`).join('')}
+        <td style="text-align:center"><input type="checkbox" data-prz="${w.l.id}" ${w.przenies ? 'checked' : ''} ${w.l.aktywny && (w.razem || w.pZ || w.pW) ? '' : 'disabled'}></td><td class="num"><b>${!w.l.aktywny ? '<span class="muted">nie fakturować' : w.przenies ? '<span class="muted">przeniesione</span>' : w.doZaplaty ? fmtNum(w.doZaplaty) : ''}</b></td><td class="num">${w.doZaplaty ? fmtNum(vat(w.doZaplaty)) : ''}</td></tr>`).join('')}
       <tr><td></td><td><b>Razem</b></td><td></td><td></td><td class="num"><b>${f3(P.sumK)}</b></td><td class="num"><b>${fmtNum(P.kwK)}</b></td><td class="num"><b>${fmtNum(sF('kwW'))}</b></td><td class="num"><b>${fmtNum(r2(sF('pZ') + sF('pW')))}</b></td><td></td><td class="num"><b>${fmtNum(doZ)}</b></td><td></td></tr></tbody></table></div>`;
     const doFv = P.ks.filter(w => w.doZaplaty > 0);
     $('#wDruk').innerHTML = `<h3>Rozliczenie wody i ścieków – lista do faktur</h3><p class="intro">Faktura ${esc(R.faktura || '')}, odczyt z ${fmtDate(P.o.data)}. Stawka ${zl(P.stawka)}/m³ netto, woda wspólna ${zl(P.wspolna)} netto na kiosk.</p>
@@ -262,7 +266,7 @@ async function zapiszRozliczenie(R, P) {
 
 /* ---------- ekran: odczyty ---------- */
 function viewOdczyty() {
-  const od = odczyty(), pok = od.slice(0, 8).reverse(), L = liczniki(), st = pok.map(o => stanyOdczytu(o.id));
+  const od = odczyty(), pok = od.slice(0, 8).reverse(), L = zLicznikiem(), st = pok.map(o => stanyOdczytu(o.id));
   $('#view').innerHTML = `<div class="noprint"><div class="bar"><h2>Odczyty liczników</h2><button class="b" id="wNowy">+ Nowy odczyt</button><button class="b sec" id="wKarta">🖨 Druk do odczytu</button><button class="b sec" id="wImp">Wczytaj z arkusza Excel…</button></div><div id="wTel"></div>
     ${od.length ? `<p class="muted">Kliknij datę, żeby otworzyć i poprawić odczyt. Pokazano ostatnie ${pok.length} z ${od.length}.</p><div class="wrap"><table class="grid"><thead><tr><th>Licznik</th>${pok.map(o => `<th data-o="${o.id}">${fmtDate(o.data)}</th>`).join('')}<th>Ostatnie zużycie</th></tr></thead><tbody>
       ${L.map(l => { const o = pok[pok.length - 1], z = zuzycie(st[st.length - 1][l.id], poprzedni(l.id, o.data)); return `<tr><td><b>${esc(l.nazwa)}</b></td>${st.map(s => `<td class="num">${s[l.id] ? f3(s[l.id].stan) + (s[l.id].wymiana ? ' 🔁' : '') : ''}</td>`).join('')}<td class="num">${z.m3 === null ? `<span style="color:var(--warn)">${z.uwaga}</span>` : f3(z.m3)}</td></tr>`; }).join('')}</tbody></table></div>`
@@ -275,7 +279,7 @@ function viewOdczyty() {
   pasekTelefonu(); listaDlaTelefonu();
 }
 function formOdczyt(id, tel) {
-  const O = id ? odczyt(id) : {data: tel ? tel.data : dzis()}, st = id ? stanyOdczytu(id) : {}, L = liczniki();
+  const O = id ? odczyt(id) : {data: tel ? tel.data : dzis()}, st = id ? stanyOdczytu(id) : {}, L = zLicznikiem();
   if (tel) for (const [lid, s] of Object.entries(tel.stany || {})) st[lid] = {stan: s.stan, wymiana: s.wymiana ? 1 : 0, stary_koniec: s.stary ?? null, nowy_start: s.nowy ?? null};
   $('#view').innerHTML = `<div class="bar"><button class="b sec" id="wBack">← Wróć</button><h2>${tel ? 'Odczyt z telefonu' : id ? 'Odczyt liczników' : 'Nowy odczyt liczników'}</h2><label>Data odczytu <input type="date" id="wData" value="${esc(O.data)}"></label>
       <button class="b" id="wZap">${tel ? 'Zatwierdź odczyt' : 'Zapisz odczyt'}</button><span id="wInfo"></span>${id ? '<button class="b del" id="wDel" style="margin-left:auto">Usuń</button>' : ''}</div>
@@ -305,8 +309,8 @@ function formOdczyt(id, tel) {
     try { bazaK(() => { let oid = id;
       if (id) run('UPDATE woda_odczyty SET data=? WHERE id=?', [data, id]);
       else { run('INSERT INTO woda_odczyty(data,zrodlo,kiedy) VALUES (?,?,?)', [data, tel ? 'telefon' : 'program', new Date().toISOString()]); oid = q('SELECT last_insert_rowid() AS id')[0].id; }
-      for (const x of w) { const prz = (st[x.l.id] || {}).przenies ?? null; run('DELETE FROM woda_stany WHERE odczyt_id=? AND licznik_id=?', [oid, x.l.id]);
-        if (x.s) run('INSERT INTO woda_stany VALUES (?,?,?,?,?,?,?)', [oid, x.l.id, x.s.stan, x.s.wymiana, x.s.stary_koniec, x.s.nowy_start, prz]); } }); }
+      for (const x of w) { const prz = (st[x.l.id] || {}).przenies ?? null, udz = (st[x.l.id] || {}).udzial ?? null; run('DELETE FROM woda_stany WHERE odczyt_id=? AND licznik_id=?', [oid, x.l.id]);
+        if (x.s) run('INSERT INTO woda_stany VALUES (?,?,?,?,?,?,?,?)', [oid, x.l.id, x.s.stan, x.s.wymiana, x.s.stary_koniec, x.s.nowy_start, prz, udz]); } }); }
     catch (e) { return alert('Nie zapisano: ' + e.message); }
     await save(); if (tel) { try { await odloz(tel.plik, true); } catch (e) { alert('Odczyt zapisany, ale pliku z telefonu nie udało się przenieść: ' + e.message); } }
     show('woda_odczyty');
@@ -322,10 +326,10 @@ function czytajArkusz(wb) {
   const T = XLSX.utils.sheet_to_json(wb.Sheets[ark], {header: 1, raw: true, defval: null}), H = T[0].map(h => String(h ?? ''));
   const daty = []; H.forEach((h, i) => { const m = /(\d{1,2})\.(\d{1,2})\.(\d{4})/.exec(h); if (m && /stan/i.test(h)) daty.push({i, data: `${m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}`}); });
   if (!daty.length) throw new Error('Nie znaleziono kolumn „stan na: data”.');
-  const iU = H.findIndex(h => /wyrównania/i.test(h)), iP = H.findIndex(h => /przeniesienie/i.test(h)), num = v => typeof v === 'number' ? v : liczba(v);
+  const iU = H.findIndex(h => /wyrównania/i.test(h)), iP = H.findIndex(h => /przeniesienie/i.test(h)), iL = H.findIndex(h => /ma licznik/i.test(h)), iR = H.findIndex(h => /rozliczany/i.test(h)), flaga = (r, i, nr) => i >= 0 && nr !== null ? (num(r[i]) ? 1 : 0) : null, num = v => typeof v === 'number' ? v : liczba(v);
   const w = []; for (const r of T.slice(1)) { const n = r[0], nr = typeof n === 'number' ? n : /^\d+$/.test(String(n ?? '').trim()) ? +n : null;
     const wsp = /^socjal/i.test(n || '') ? 'Socjal' : /^obwo/i.test(n || '') ? 'Obwoźny' : null; if (nr === null && !wsp) continue;
-    w.push({nr, nazwa: wsp || 'Kiosk ' + nr, typ: wsp ? 'wspolny' : 'kiosk', stany: daty.map(d => num(r[d.i])), udzial: iU >= 0 && nr !== null ? (num(r[iU]) ? 1 : 0) : null, przenies: iP >= 0 && nr !== null ? (num(r[iP]) ? 1 : 0) : null}); }
+    w.push({nr, nazwa: wsp || 'Kiosk ' + nr, typ: wsp ? 'wspolny' : 'kiosk', stany: daty.map(d => num(r[d.i])), udzial: flaga(r, iU, nr), przenies: flaga(r, iP, nr), maLicznik: flaga(r, iL, nr), rozliczany: flaga(r, iR, nr)}); }
   return {daty: daty.map(d => d.data), w};
 }
 async function importuj(f) {
@@ -337,7 +341,10 @@ async function importuj(f) {
       const ostatni = [...A.daty].sort().pop();
       for (const x of A.w) { let l = q('SELECT * FROM woda_liczniki WHERE nazwa=?', [x.nazwa])[0]; if (!l) { dodajLicznik(x.typ, x.nr, x.nazwa); l = q('SELECT * FROM woda_liczniki WHERE nazwa=?', [x.nazwa])[0]; }
         if (x.udzial !== null) run('UPDATE woda_liczniki SET udzial=? WHERE id=?', [x.udzial, l.id]);
-        A.daty.forEach((d, i) => { if (ids[d] && x.stany[i] !== null) run('INSERT INTO woda_stany(odczyt_id,licznik_id,stan,przenies) VALUES (?,?,?,?)', [ids[d], l.id, x.stany[i], d === ostatni ? x.przenies : null]); }); } });
+        if (x.maLicznik !== null) run('UPDATE woda_liczniki SET ma_licznik=? WHERE id=?', [x.maLicznik, l.id]);
+        if (x.rozliczany === 0) run('UPDATE woda_liczniki SET aktywny=0, udzial=0 WHERE id=?', [l.id]);
+        if (x.maLicznik === 0) continue;      // zera wpisywane w arkuszu przy kiosku bez licznika to nie odczyty
+        A.daty.forEach((d, i) => { if (ids[d] && x.stany[i] !== null) run('INSERT INTO woda_stany(odczyt_id,licznik_id,stan,przenies,udzial) VALUES (?,?,?,?,?)', [ids[d], l.id, x.stany[i], d === ostatni ? x.przenies : null, d === ostatni ? x.udzial : null]); }); } });
     await save(); show('woda_odczyty');
   } catch (e) { alert('Nie udało się wczytać arkusza: ' + e.message); }
 }
@@ -346,10 +353,11 @@ async function importuj(f) {
 function viewLiczniki() {
   const lok = lokale(), L = liczniki(true);
   $('#view').innerHTML = `<div class="bar"><h2>Liczniki</h2><button class="b sec" id="wDodK">+ Licznik kiosku</button><button class="b sec" id="wDodW">+ Licznik wspólny</button><span class="muted">Jedynek: ${L.filter(l => l.typ === 'kiosk' && l.aktywny && l.udzial).length}. Zmiana działa dla nowych rozliczeń, zapisane się nie zmieniają.</span></div>
-    <div class="wrap"><table class="grid"><thead><tr><th>Licznik</th><th>Najemca</th><th>Płaci za wodę wspólną (1/0)</th><th>Odczytywany</th></tr></thead><tbody>${L.map(l => `<tr><td><b>${esc(l.nazwa)}</b></td><td>${l.typ === 'wspolny' ? '<span class="muted">woda wspólna</span>' : esc((lok[l.nr] || {}).najemca || (lok[l.nr] || {}).co || '')}</td>
-    <td>${l.typ === 'kiosk' ? `<input type="checkbox" data-u="${l.id}" ${l.udzial ? 'checked' : ''}>` : ''}</td><td><input type="checkbox" data-a="${l.id}" ${l.aktywny ? 'checked' : ''}></td></tr>`).join('')}</tbody></table></div>`;
+    <p class="muted">Bez licznika: kiosk płaci tylko za wodę wspólną i nie ma go w odczycie na telefonie. Nierozliczany: bez odczytu, bez wody wspólnej i bez faktury.</p>
+    <div class="wrap"><table class="grid"><thead><tr><th>Licznik</th><th>Najemca</th><th>Ma licznik</th><th>Płaci za wodę wspólną (1/0)</th><th>Rozliczany</th></tr></thead><tbody>${L.map(l => `<tr><td><b>${esc(l.nazwa)}</b></td><td>${l.typ === 'wspolny' ? '<span class="muted">woda wspólna</span>' : esc((lok[l.nr] || {}).najemca || (lok[l.nr] || {}).co || '')}</td>
+    <td>${l.typ === 'kiosk' ? `<input type="checkbox" data-m="${l.id}" ${l.ma_licznik ? 'checked' : ''}>` : ''}</td><td>${l.typ === 'kiosk' ? `<input type="checkbox" data-u="${l.id}" ${l.udzial ? 'checked' : ''}>` : ''}</td><td><input type="checkbox" data-a="${l.id}" ${l.aktywny ? 'checked' : ''}></td></tr>`).join('')}</tbody></table></div>`;
   const zm = (a, k) => root.querySelectorAll(`[data-${a}]`).forEach(c => c.onchange = () => { run(`UPDATE woda_liczniki SET ${k}=? WHERE id=?`, [c.checked ? 1 : 0, +c.dataset[a]]); save(); viewLiczniki(); });
-  zm('u', 'udzial'); zm('a', 'aktywny');
+  zm('m', 'ma_licznik'); zm('u', 'udzial'); zm('a', 'aktywny');
   const dodaj = (typ, nr, nazwa) => { if (q('SELECT 1 FROM woda_liczniki WHERE nazwa=?', [nazwa]).length) return alert(`Licznik „${nazwa}” już jest.`); dodajLicznik(typ, nr, nazwa); save(); viewLiczniki(); };
   $('#wDodK').onclick = () => { const n = prompt('Numer kiosku:'); if (n && /^\d+$/.test(n.trim())) dodaj('kiosk', +n, 'Kiosk ' + +n); };
   $('#wDodW').onclick = () => { const n = (prompt('Nazwa licznika wspólnego (np. WC):') || '').trim(); if (n) dodaj('wspolny', null, n); };

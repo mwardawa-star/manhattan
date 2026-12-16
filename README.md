@@ -66,6 +66,7 @@ Sekcja „💧 Woda”, kod w `woda.js`. Dane w `ksiega.sqlite`: tabele `woda_li
 
 - **Odczyty liczników:** wpisane ręcznie, zatwierdzone z telefonu albo wczytane z arkusza Excel (zakładka „liczniki”, kolumny „stan na: data”). Stany i zużycie mają 3 miejsca po przecinku (jak na liczniku). Zużycie liczy się od ostatniego znanego stanu. Wymiana licznika ma osobne pola: stary na koniec, nowy na początku.
 - **Rozliczenia:** faktura Wodociągów z PDF (numer, okres, m³, netto). Stawka = netto ÷ m³. Wodę wspólną płacą kioski z jedynką: albo zużycie z liczników wspólnych (Socjal + Obwoźny), albo faktura minus kioski. Na ekranie zawsze widać różnicę do faktury.
+- **Liczniki:** przy każdym kiosku „Ma licznik” (bez licznika = tylko woda wspólna, nie ma go w odczycie), „Płaci za wodę wspólną” i „Rozliczany” (odznaczony = bez odczytu, wody wspólnej i faktury). Arkusz do wczytania może mieć kolumny „ma licznik” i „rozliczany”.
 - **Przenieś:** kiosk nie dostaje faktury w tym okresie, a kwoty (po stawce z tego okresu) przechodzą do następnego rozliczenia. Podpowiedź: zużycie poniżej 1 m³ i nic nie czeka z poprzedniego okresu.
 - **Telefon:** zakładka „💧 Woda” w `raport.html`. Czyta `Woda/liczniki.json` (zapisuje go program po otwarciu sekcji Woda), wysyła `Woda/Z telefonu/Woda <data>.json` do zatwierdzenia. PDF-y faktur: `Woda/Faktury`.
 
