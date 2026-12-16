@@ -64,7 +64,7 @@ Na ekranie Raport kasowy, obok wyboru miesiąca. Otwierają w nowej karcie (na i
 
 Sekcja „💧 Woda”, kod w `woda.js`. Dane w `ksiega.sqlite`: tabele `woda_liczniki`, `woda_odczyty`, `woda_stany`, `woda_rozliczenia`, `woda_pozycje` (program zakłada je sam). W repozytorium nie ma żadnych odczytów ani nazwisk.
 
-- **Odczyty liczników:** wpisane ręcznie, zatwierdzone z telefonu albo wczytane z arkusza Excel (zakładka „liczniki”, kolumny „stan na: data”). Zużycie liczy się od ostatniego znanego stanu. Wymiana licznika ma osobne pola: stary na koniec, nowy na początku.
+- **Odczyty liczników:** wpisane ręcznie, zatwierdzone z telefonu albo wczytane z arkusza Excel (zakładka „liczniki”, kolumny „stan na: data”). Stany i zużycie mają 3 miejsca po przecinku (jak na liczniku). Zużycie liczy się od ostatniego znanego stanu. Wymiana licznika ma osobne pola: stary na koniec, nowy na początku.
 - **Rozliczenia:** faktura Wodociągów z PDF (numer, okres, m³, netto). Stawka = netto ÷ m³. Wodę wspólną płacą kioski z jedynką: albo zużycie z liczników wspólnych (Socjal + Obwoźny), albo faktura minus kioski. Na ekranie zawsze widać różnicę do faktury.
 - **Przenieś:** kiosk nie dostaje faktury w tym okresie, a kwoty (po stawce z tego okresu) przechodzą do następnego rozliczenia. Podpowiedź: zużycie poniżej 1 m³ i nic nie czeka z poprzedniego okresu.
 - **Telefon:** zakładka „💧 Woda” w `raport.html`. Czyta `Woda/liczniki.json` (zapisuje go program po otwarciu sekcji Woda), wysyła `Woda/Z telefonu/Woda <data>.json` do zatwierdzenia. PDF-y faktur: `Woda/Faktury`.
