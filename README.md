@@ -60,6 +60,15 @@ Na ekranie Raport kasowy, obok wyboru miesiąca. Otwierają w nowej karcie (na i
 - Skany raportów mają w nazwie datę raportu (`RFD <nr> z <data>.pdf`), więc pliki nowej kasy nie nadpiszą starych.
 - Ekran startowy na iPhonie: karta ma stałe miejsce na napisy i pokazuje się dopiero wtedy, gdy program nie przechodzi do logowania Google. Wcześniej przy tym przejściu iPhone na chwilę pokazywał pasek Safari i karta skakała.
 
+## Woda – rozliczenie wody i ścieków (od 12.2026)
+
+Sekcja „💧 Woda”, kod w `woda.js`. Dane w `ksiega.sqlite`: tabele `woda_liczniki`, `woda_odczyty`, `woda_stany`, `woda_rozliczenia`, `woda_pozycje` (program zakłada je sam). W repozytorium nie ma żadnych odczytów ani nazwisk.
+
+- **Odczyty liczników:** wpisane ręcznie, zatwierdzone z telefonu albo wczytane z arkusza Excel (zakładka „liczniki”, kolumny „stan na: data”). Zużycie liczy się od ostatniego znanego stanu. Wymiana licznika ma osobne pola: stary na koniec, nowy na początku.
+- **Rozliczenia:** faktura Wodociągów z PDF (numer, okres, m³, netto). Stawka = netto ÷ m³. Wodę wspólną płacą kioski z jedynką: albo zużycie z liczników wspólnych (Socjal + Obwoźny), albo faktura minus kioski. Na ekranie zawsze widać różnicę do faktury.
+- **Przenieś:** kiosk nie dostaje faktury w tym okresie, a kwoty (po stawce z tego okresu) przechodzą do następnego rozliczenia. Podpowiedź: zużycie poniżej 1 m³ i nic nie czeka z poprzedniego okresu.
+- **Telefon:** zakładka „💧 Woda” w `raport.html`. Czyta `Woda/liczniki.json` (zapisuje go program po otwarciu sekcji Woda), wysyła `Woda/Z telefonu/Woda <data>.json` do zatwierdzenia. PDF-y faktur: `Woda/Faktury`.
+
 ## Zapomniane hasło do programu
 
 Inny użytkownik może nadać nowe hasło w Ustawieniach. Jeśli nikt nie pamięta hasła, trzeba usunąć wpis `uzytkownicy` z tabeli `ustawienia` w pliku `ksiega.sqlite` na Dysku Google, np. z pomocą Claude. Program otworzy się wtedy bez hasła (logowanie Google zostaje).
