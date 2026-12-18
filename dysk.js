@@ -188,6 +188,12 @@ const pilnowany = n => /\.sqlite$/i.test(n);
 function plik(folderId, nazwa, meta) {
   let id = meta ? meta.id : null;
   return {kind: 'file', name: nazwa,
+    // poprzednie wersje pliku na Dysku Google (Dysk trzyma je ok. 30 dni) – od najnowszej
+    async wersje() {
+      if (!id) return [];
+      const r = await (await zapytaj(`${API}/${id}/revisions?fields=revisions(id,modifiedTime)&pageSize=200`)).json();
+      return (r.revisions || []).reverse().map(v => ({czas: v.modifiedTime, tekst: async () => (await zapytaj(`${API}/${id}/revisions/${v.id}?alt=media`)).text()}));
+    },
     async getFile() {
       if (!id) { const e = new Error('Nie ma: ' + nazwa); e.name = 'NotFoundError'; throw e; }
       const m = await (await zapytaj(`${API}/${id}?fields=${POLA}`)).json();

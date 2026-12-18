@@ -656,10 +656,17 @@ async function przygotujWode() {
   const zDysku = await szkiceDysk().catch(() => []);
   // szkic z odczytu, który już wysłano (albo starszego), nie wraca do formularza
   const granica = [...WCZ, ...WL.map(l => l.data)].filter(Boolean).sort().pop() || '';
-  const razem = polaczSzkice([...zDysku.map(x => x.d), sz].filter(d => d && (!d.data || d.data > granica)));
+  let razem = polaczSzkice([...zDysku.map(x => x.d), sz].filter(d => d && (!d.data || d.data > granica)));
+  let zHistorii = false;
+  if (!razem && zDysku.length) {       // szkic pusty – szukamy wpisów w poprzednich wersjach pliku (po odczycie, który już wysłano)
+    const stare = [];
+    for (const x of zDysku) { try { for (const v of (x.h.wersje ? await x.h.wersje() : [])) { if (granica && v.czas.slice(0, 10) <= granica) break; try { const d = JSON.parse(await v.tekst()); if (ileWpisow(d)) stare.push({...d, zm: d.zm || Date.parse(v.czas)}); } catch {} } } catch {} }
+    razem = polaczSzkice(stare.filter(d => !d.data || d.data > granica)); zHistorii = !!razem;
+  }
   W = razem || {data: today(), s: {}};
   szkicOst = '';
-  $('wZapis').textContent = razem ? `Wczytano zapisany wcześniej odczyt (${ileWpisow(razem)} liczników). Dopisz brakujące.` : '';
+  if (razem && !razem.data) razem.data = today();
+  $('wZapis').textContent = razem ? (zHistorii ? `Odzyskano z historii Dysku ${ileWpisow(razem)} liczników. Sprawdź je i dopisz brakujące.` : `Wczytano zapisany wcześniej odczyt (${ileWpisow(razem)} liczników). Dopisz brakujące.`) : '';
   if (razem) szkicOst = '';
   $('wData').value = W.data || today();
   $('wData').oninput = () => { W.data = $('wData').value; liczW(); };
