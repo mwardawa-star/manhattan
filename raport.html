@@ -612,14 +612,32 @@ let WL = [], W = {data: '', s: {}}, WCZ = [], dirWT = null;
 // szkic odczytu zapisuje się też na Dysku (Woda/Z telefonu/szkic odczytu.json) – pamięć telefonu bywa czyszczona po zamknięciu
 const SZKIC_PLIK = 'szkic odczytu.json'; let szkicTimer = null, szkicOst = '';
 const trescSzkicu = () => JSON.stringify({data: W.data, s: W.s});
-async function zapiszSzkicDysk() {
-  clearTimeout(szkicTimer); szkicTimer = null;
-  const t = trescSzkicu(); if (!dirWT || t === szkicOst) return;
+const ileWpisow = w => Object.values((w && w.s) || {}).filter(v => v && (String(v.st || '').trim() || v.wy)).length;
+const czyToSzkic = n => /^szkic odczytu.*\.json$/i.test(n);
+let zapisLancuch = Promise.resolve();
+// zapisy po kolei – dwa równoczesne zapisy tworzyły na Dysku dwa pliki o tej samej nazwie
+function zapiszSzkicDysk() { clearTimeout(szkicTimer); szkicTimer = null; return zapisLancuch = zapisLancuch.then(zapiszTeraz, zapiszTeraz); }
+async function zapiszTeraz() {
+  const t = trescSzkicu(), ile = ileWpisow(W);
+  if (!dirWT || t === szkicOst || !ile) return;      // pustego szkicu nigdy nie zapisujemy – nie przykryje wcześniejszych wpisów
   try { const w = await (await dirWT.getFileHandle(SZKIC_PLIK, {create: true})).createWritable(); await w.write(new Blob([JSON.stringify({...W, wyslal: kontoMail})], {type: 'application/json'})); await w.close();
-    szkicOst = t; const d = new Date(); $('wZapis').textContent = `✓ Zapisane na Dysku o ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}. Można zamknąć i dokończyć później.`; $('wZapis').style.color = ''; }
-  catch (e) { $('wZapis').textContent = '⚠ Nie zapisano na Dysku (brak internetu?). Nie zamykaj, spróbuję ponownie.'; $('wZapis').style.color = 'var(--bad)'; szkicTimer = setTimeout(zapiszSzkicDysk, 10000); }
+    szkicOst = t; const d = new Date(); $('wZapis').textContent = `✓ Zapisane na Dysku o ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')} (${ile} z ${WL.length}). Można zamknąć i dokończyć później.`; $('wZapis').style.color = ''; }
+  catch (e) { $('wZapis').textContent = '⚠ Nie zapisano na Dysku (brak internetu?). Nie zamykaj, spróbuję ponownie.'; $('wZapis').style.color = 'var(--bad)'; clearTimeout(szkicTimer); szkicTimer = setTimeout(zapiszSzkicDysk, 10000); }
 }
-async function usunSzkicDysk() { szkicOst = ''; try { await dirWT.removeEntry(SZKIC_PLIK); } catch {} }
+async function szkiceDysk() {      // wszystkie szkice z folderu (mogą być dwa pliki o tej samej nazwie)
+  const out = []; if (!dirWT) return out;
+  for await (const [n, h] of dirWT.entries()) if (h.kind === 'file' && czyToSzkic(n)) { try { out.push({h, n, d: JSON.parse(await (await h.getFile()).text())}); } catch {} }
+  return out;
+}
+function polaczSzkice(lista) {     // od najstarszego do najnowszego; nowszy wpis przy danym liczniku wygrywa, puste nie kasują
+  const w = {data: null, s: {}, zm: 0};
+  for (const d of lista.filter(d => d && d.s && ileWpisow(d)).sort((a, b) => (a.zm || 0) - (b.zm || 0))) {
+    for (const [k, v] of Object.entries(d.s)) if (v && (String(v.st || '').trim() || v.wy)) w.s[k] = v;
+    w.data = d.data || w.data; w.zm = Math.max(w.zm, d.zm || 0);
+  }
+  return ileWpisow(w) ? w : null;
+}
+async function usunSzkicDysk() { szkicOst = ''; await zapisLancuch.catch(() => {}); for (const x of await szkiceDysk().catch(() => [])) { try { await dirWT.removeEntry(x.n); } catch {} } }
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden' && szkicTimer) zapiszSzkicDysk(); });
 window.addEventListener('pagehide', () => { if (szkicTimer) zapiszSzkicDysk(); });
 const r3 = x => Math.round((Number(x) || 0) * 1000) / 1000;
@@ -635,11 +653,14 @@ async function przygotujWode() {
     for await (const [n, h] of dirWT.entries()) { const m = /^Woda (\d{4}-\d\d-\d\d)\.json$/.exec(n); if (m && h.kind === 'file') WCZ.push(m[1]); }
   } catch {}
   let sz = null; try { sz = JSON.parse(localStorage.getItem(K_SZKIC_W) || 'null'); } catch {}
-  let szD = null; try { szD = JSON.parse(await (await (await dirWT.getFileHandle(SZKIC_PLIK)).getFile()).text()); } catch {}
-  if (szD && szD.s && (!sz || !sz.s || (szD.zm || 0) > (sz.zm || 0) || !Object.keys(sz.s).length)) sz = szD;
-  W = sz && sz.s ? sz : {data: today(), s: {}};
-  szkicOst = szD && szD.s ? JSON.stringify({data: szD.data, s: szD.s}) : '';
-  $('wZapis').textContent = szD && szD.s && Object.keys(szD.s).length ? 'Wczytano zapisany wcześniej odczyt. Dopisz brakujące liczniki.' : '';
+  const zDysku = await szkiceDysk().catch(() => []);
+  // szkic z odczytu, który już wysłano (albo starszego), nie wraca do formularza
+  const granica = [...WCZ, ...WL.map(l => l.data)].filter(Boolean).sort().pop() || '';
+  const razem = polaczSzkice([...zDysku.map(x => x.d), sz].filter(d => d && (!d.data || d.data > granica)));
+  W = razem || {data: today(), s: {}};
+  szkicOst = '';
+  $('wZapis').textContent = razem ? `Wczytano zapisany wcześniej odczyt (${ileWpisow(razem)} liczników). Dopisz brakujące.` : '';
+  if (razem) szkicOst = '';
   $('wData').value = W.data || today();
   $('wData').oninput = () => { W.data = $('wData').value; liczW(); };
   $('wCzeka').innerHTML = WCZ.length ? `Wysłane, czeka na zatwierdzenie: <b>odczyt z ${WCZ.map(fmtDate).join(', ')}</b>` : '';
