@@ -657,16 +657,10 @@ async function przygotujWode() {
   // szkic z odczytu, który już wysłano (albo starszego), nie wraca do formularza
   const granica = [...WCZ, ...WL.map(l => l.data)].filter(Boolean).sort().pop() || '';
   let razem = polaczSzkice([...zDysku.map(x => x.d), sz].filter(d => d && (!d.data || d.data > granica)));
-  let zHistorii = false;
-  if (!razem && zDysku.length) {       // szkic pusty – szukamy wpisów w poprzednich wersjach pliku (po odczycie, który już wysłano)
-    const stare = [];
-    for (const x of zDysku) { try { for (const v of (x.h.wersje ? await x.h.wersje() : [])) { if (granica && v.czas.slice(0, 10) <= granica) break; try { const d = JSON.parse(await v.tekst()); if (ileWpisow(d)) stare.push({...d, zm: d.zm || Date.parse(v.czas)}); } catch {} } } catch {} }
-    razem = polaczSzkice(stare.filter(d => !d.data || d.data > granica)); zHistorii = !!razem;
-  }
   W = razem || {data: today(), s: {}};
   szkicOst = '';
   if (razem && !razem.data) razem.data = today();
-  $('wZapis').textContent = razem ? (zHistorii ? `Odzyskano z historii Dysku ${ileWpisow(razem)} liczników. Sprawdź je i dopisz brakujące.` : `Wczytano zapisany wcześniej odczyt (${ileWpisow(razem)} liczników). Dopisz brakujące.`) : '';
+  $('wZapis').textContent = razem ? `Wczytano zapisany wcześniej odczyt (${ileWpisow(razem)} liczników). Dopisz brakujące.` : '';
   if (razem) szkicOst = '';
   $('wData').value = W.data || today();
   $('wData').oninput = () => { W.data = $('wData').value; liczW(); };
@@ -684,6 +678,31 @@ async function przygotujWode() {
     p('.rowne').onclick = () => { p('.st').value = m3(l.stan); zapisz(); };
     p('.u').onclick = e => { if (!e.target.closest('a')) return; e.preventDefault(); W.s[l.id] = {...(W.s[l.id] || {}), wy: !(W.s[l.id] || {}).wy}; liczW(); };
   });
+  if (tryb === 'W') liczW();
+  if (!razem && zDysku.length && WL.length) odzyskajZHistorii(zDysku, granica);   // w tle – lista jest już na ekranie
+}
+// szkic pusty – szukamy wpisów w poprzednich wersjach pliku na Dysku (tylko z czasu po ostatnim wysłanym odczycie)
+async function odzyskajZHistorii(pliki, granica) {
+  const info = t => { $('wZapis').textContent = t; $('wZapis').style.color = ''; };
+  try {
+    let wersje = [];
+    for (const x of pliki) if (x.h.wersje) wersje.push(...(await x.h.wersje()).filter(v => !granica || v.czas.slice(0, 10) > granica));
+    if (!wersje.length) return;
+    const stare = []; let zrobione = 0, i = 0;
+    info(`Szukam wcześniejszych wpisów w historii Dysku… 0 z ${wersje.length}`);
+    const pracownik = async () => { while (i < wersje.length) { const v = wersje[i++];
+      try { const d = JSON.parse(await v.tekst()); if (ileWpisow(d)) stare.push({...d, zm: d.zm || Date.parse(v.czas)}); } catch {}
+      info(`Szukam wcześniejszych wpisów w historii Dysku… ${++zrobione} z ${wersje.length}`); } };
+    await Promise.all(Array.from({length: 6}, pracownik));
+    const znalezione = polaczSzkice(stare.filter(d => !d.data || d.data > granica));
+    if (!znalezione) { info(''); return; }
+    let ile = 0;     // to, co Bogdan zdążył już wpisać teraz, ma pierwszeństwo
+    for (const [k, v] of Object.entries(znalezione.s)) { const t = W.s[k]; if (t && (String(t.st || '').trim() || t.wy)) continue; W.s[k] = v; ile++;
+      const el = document.querySelector(`.licz[data-l="${k}"]`); if (el) { el.querySelector('.st').value = v.st || ''; el.querySelector('.sk').value = v.sk || ''; el.querySelector('.ns').value = v.ns || ''; } }
+    if (!W.data && znalezione.data) { W.data = znalezione.data; $('wData').value = W.data; }
+    liczW();
+    info(`Odzyskano z historii Dysku ${ile} liczników. Sprawdź je i dopisz brakujące.`);
+  } catch (e) { info(''); }
 }
 function ocenW(l) {     // {pusty, stan, m3, blad, uwaga}
   const s = W.s[l.id] || {}; if (!String(s.st || '').trim()) return {pusty: true};
