@@ -142,9 +142,10 @@ h2 { font-size:16px; margin:0 0 8px; color:var(--txt2); font-weight:600; text-tr
 <div id="ekWoda" class="hidden">
   <div class="karta">
     <label class="pole">Data odczytu<input type="date" id="wData"></label>
-    <p class="sub" style="margin:0">Wpisz stan z licznika: czarne cyfry, przecinek, trzy czerwone cyfry, np. 0,970. Możesz też przepisać wszystkie 8 cyfr bez przecinka (00000970). Przycisk „=” wpisuje poprzedni stan, gdy licznik się nie ruszył. Wpisane dane zostają w telefonie, możesz przerwać i dokończyć później.</p>
+    <p class="sub" style="margin:0">Wpisz stan z licznika: czarne cyfry, przecinek, trzy czerwone cyfry, np. 0,970. Możesz też przepisać wszystkie 8 cyfr bez przecinka (00000970). Przycisk „=” wpisuje poprzedni stan, gdy licznik się nie ruszył. Wpisane stany zapisują się na Dysku, możesz przerwać i dokończyć później, także jutro.</p>
   </div>
   <p class="wyslane" id="wCzeka"></p>
+  <p class="sub" id="wZapis" style="margin:0 0 10px"></p>
   <div class="karta" id="wLista"></div>
   <button class="btn sec" id="wWyczysc">Wyczyść odczyt</button>
 </div>
@@ -608,6 +609,19 @@ function pokazOkM(w, roz) {
    Wysłany odczyt: Woda/Z telefonu/Woda <data>.json – czeka na zatwierdzenie w programie. */
 const K_SZKIC_W = 'manhattan_woda_szkic';
 let WL = [], W = {data: '', s: {}}, WCZ = [], dirWT = null;
+// szkic odczytu zapisuje się też na Dysku (Woda/Z telefonu/szkic odczytu.json) – pamięć telefonu bywa czyszczona po zamknięciu
+const SZKIC_PLIK = 'szkic odczytu.json'; let szkicTimer = null, szkicOst = '';
+const trescSzkicu = () => JSON.stringify({data: W.data, s: W.s});
+async function zapiszSzkicDysk() {
+  clearTimeout(szkicTimer); szkicTimer = null;
+  const t = trescSzkicu(); if (!dirWT || t === szkicOst) return;
+  try { const w = await (await dirWT.getFileHandle(SZKIC_PLIK, {create: true})).createWritable(); await w.write(new Blob([JSON.stringify({...W, wyslal: kontoMail})], {type: 'application/json'})); await w.close();
+    szkicOst = t; const d = new Date(); $('wZapis').textContent = `✓ Zapisane na Dysku o ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}. Można zamknąć i dokończyć później.`; $('wZapis').style.color = ''; }
+  catch (e) { $('wZapis').textContent = '⚠ Nie zapisano na Dysku (brak internetu?). Nie zamykaj, spróbuję ponownie.'; $('wZapis').style.color = 'var(--bad)'; szkicTimer = setTimeout(zapiszSzkicDysk, 10000); }
+}
+async function usunSzkicDysk() { szkicOst = ''; try { await dirWT.removeEntry(SZKIC_PLIK); } catch {} }
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden' && szkicTimer) zapiszSzkicDysk(); });
+window.addEventListener('pagehide', () => { if (szkicTimer) zapiszSzkicDysk(); });
 const r3 = x => Math.round((Number(x) || 0) * 1000) / 1000;
 const m3 = v => r3(v).toFixed(3).replace('.', ',');
 const stanLicznika = t => { t = String(t ?? '').replace(/\s/g, '').replace(',', '.'); if (/^\d{8}$/.test(t)) return +t / 1000;   // przepisane wszystkie cyfry z licznika bez przecinka: 00000970 = 0,970
@@ -621,11 +635,15 @@ async function przygotujWode() {
     for await (const [n, h] of dirWT.entries()) { const m = /^Woda (\d{4}-\d\d-\d\d)\.json$/.exec(n); if (m && h.kind === 'file') WCZ.push(m[1]); }
   } catch {}
   let sz = null; try { sz = JSON.parse(localStorage.getItem(K_SZKIC_W) || 'null'); } catch {}
+  let szD = null; try { szD = JSON.parse(await (await (await dirWT.getFileHandle(SZKIC_PLIK)).getFile()).text()); } catch {}
+  if (szD && szD.s && (!sz || !sz.s || (szD.zm || 0) > (sz.zm || 0) || !Object.keys(sz.s).length)) sz = szD;
   W = sz && sz.s ? sz : {data: today(), s: {}};
+  szkicOst = szD && szD.s ? JSON.stringify({data: szD.data, s: szD.s}) : '';
+  $('wZapis').textContent = szD && szD.s && Object.keys(szD.s).length ? 'Wczytano zapisany wcześniej odczyt. Dopisz brakujące liczniki.' : '';
   $('wData').value = W.data || today();
   $('wData').oninput = () => { W.data = $('wData').value; liczW(); };
   $('wCzeka').innerHTML = WCZ.length ? `Wysłane, czeka na zatwierdzenie: <b>odczyt z ${WCZ.map(fmtDate).join(', ')}</b>` : '';
-  $('wWyczysc').onclick = () => { if (confirm('Wyczyścić cały odczyt liczników?')) { try { localStorage.removeItem(K_SZKIC_W); } catch {} przygotujWode().then(liczW); } };
+  $('wWyczysc').onclick = async () => { if (confirm('Wyczyścić cały odczyt liczników?')) { try { localStorage.removeItem(K_SZKIC_W); } catch {} await usunSzkicDysk(); przygotujWode().then(liczW); } };
   $('wLista').innerHTML = WL.length ? WL.map(l => `<div class="licz" data-l="${l.id}"><div class="g"><span class="n">${esc(l.nazwa)}<small>${esc(l.opis || '')}</small></span>
       <input class="st" inputmode="decimal" autocomplete="off" placeholder="0,000" aria-label="stan licznika ${esc(l.nazwa)}"><button type="button" class="rowne" aria-label="bez zmian" ${l.stan === null ? 'disabled' : ''}>=</button></div>
       <div class="u"></div><div class="wym hidden"><label>Stary licznik na koniec<input class="sk" inputmode="decimal"></label><label>Nowy na początku<input class="ns" inputmode="decimal"></label></div></div>`).join('')
@@ -653,6 +671,7 @@ function ocenW(l) {     // {pusty, stan, m3, blad, uwaga}
 }
 function liczW() {
   $('blad').classList.add('hidden');
+  if (trescSzkicu() !== szkicOst) { W.zm = Date.now(); clearTimeout(szkicTimer); szkicTimer = setTimeout(zapiszSzkicDysk, 2000); }
   try { localStorage.setItem(K_SZKIC_W, JSON.stringify(W)); } catch {}
   const o = WL.map(l => ({l, ...ocenW(l)}));
   for (const x of o) { const el = document.querySelector(`.licz[data-l="${x.l.id}"]`); if (!el) continue; const u = el.querySelector('.u'), wy = (W.s[x.l.id] || {}).wy;
@@ -681,7 +700,7 @@ async function wyslijWode() {
     const stany = {}; for (const x of o) if (!x.pusty) stany[x.l.id] = x.sk !== undefined ? {stan: x.stan, wymiana: 1, stary: x.sk, nowy: x.ns} : {stan: x.stan};
     const w = await (await dirWT.getFileHandle(`Woda ${data}.json`, {create: true})).createWritable();
     await w.write(new Blob([JSON.stringify({wersja: 1, rodzaj: 'WODA', data, stany, wyslal: kontoMail, kiedy: new Date().toISOString()}, null, 1)], {type: 'application/json'})); await w.close();
-    try { localStorage.removeItem(K_SZKIC_W); } catch {}
+    try { localStorage.removeItem(K_SZKIC_W); } catch {} clearTimeout(szkicTimer); szkicTimer = null; await usunSzkicDysk();
     const suma = r3(o.reduce((a, x) => a + (x.m3 || 0), 0)), ile = o.length - puste.length;
     ['zakladki', 'ekMies', 'ekForm', 'ekWoda', 'stopka'].forEach(i => $(i).classList.add('hidden')); $('ekOk').classList.remove('hidden');
     $('okTyt').textContent = `Odczyt liczników wody z ${fmtDate(data)}`; $('okSub').textContent = 'Zapisany w programie Manhattan. Czeka na zatwierdzenie w programie.';
