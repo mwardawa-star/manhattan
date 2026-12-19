@@ -392,12 +392,15 @@ async function importuj(f) {
 /* ---------- ekran: liczniki ---------- */
 function viewLiczniki() {
   const lok = lokale(), L = liczniki(true);
-  $('#view').innerHTML = `<div class="bar"><h2>Liczniki</h2><button class="b sec" id="wDodK">+ Licznik kiosku</button><button class="b sec" id="wDodW">+ Licznik wspólny</button><span class="muted">Jedynek: ${L.filter(l => l.typ === 'kiosk' && l.aktywny && l.udzial).length}. Zmiana działa dla nowych rozliczeń, zapisane się nie zmieniają.</span></div>
+  $('#view').innerHTML = `<div class="bar"><h2>Liczniki</h2><button class="b sec" id="wDodK">+ Licznik kiosku</button><button class="b sec" id="wDodW">+ Licznik wspólny</button><span class="muted">Jedynek: <b id="wJed">${L.filter(l => l.typ === 'kiosk' && l.aktywny && l.udzial).length}</b>. Zmiana działa dla nowych rozliczeń, zapisane się nie zmieniają.</span></div>
     <p class="muted">Bez licznika: kiosk płaci tylko za wodę wspólną i nie ma go w odczycie na telefonie. Nierozliczany: bez odczytu, bez wody wspólnej i bez faktury.</p>
     <p>Faktura dopiero powyżej <input id="wLim" inputmode="decimal" style="width:80px;text-align:right" value="${fmtNum(limitFv())}"> zł netto (bieżący okres + bufor). Mniejsze kwoty czekają w buforze.</p>
     <div class="wrap"><table class="grid"><thead><tr><th>Licznik</th><th>Najemca</th><th>Ma licznik</th><th>Płaci za wodę wspólną (1/0)</th><th>Rozliczany</th></tr></thead><tbody>${L.map(l => `<tr><td><b>${esc(l.nazwa)}</b></td><td>${l.typ === 'wspolny' ? '<span class="muted">woda wspólna</span>' : esc((lok[l.nr] || {}).najemca || (lok[l.nr] || {}).co || '')}</td>
     <td>${l.typ === 'kiosk' ? `<input type="checkbox" data-m="${l.id}" ${l.ma_licznik ? 'checked' : ''}>` : ''}</td><td>${l.typ === 'kiosk' ? `<input type="checkbox" data-u="${l.id}" ${l.udzial ? 'checked' : ''}>` : ''}</td><td><input type="checkbox" data-a="${l.id}" ${l.aktywny ? 'checked' : ''}></td></tr>`).join('')}</tbody></table></div>`;
-  const zm = (a, k) => root.querySelectorAll(`[data-${a}]`).forEach(c => c.onchange = () => { run(`UPDATE woda_liczniki SET ${k}=? WHERE id=?`, [c.checked ? 1 : 0, +c.dataset[a]]); save(); viewLiczniki(); });
+  const zm = (a, k) => root.querySelectorAll(`[data-${a}]`).forEach(c => c.onchange = () => { run(`UPDATE woda_liczniki SET ${k}=? WHERE id=?`, [c.checked ? 1 : 0, +c.dataset[a]]); save();
+    // bez przerysowania ekranu – lista zostaje w tym samym miejscu
+    $('#wJed').textContent = q("SELECT count(*) AS n FROM woda_liczniki WHERE typ='kiosk' AND aktywny=1 AND udzial=1")[0].n;
+    clearTimeout(zm.t); zm.t = setTimeout(listaDlaTelefonu, 800); });
   zm('m', 'ma_licznik'); zm('u', 'udzial'); zm('a', 'aktywny');
   $('#wLim').onchange = e => { const v = liczba(e.target.value); if (v === null || v < 0) { alert('Podaj kwotę, np. 20,00.'); return viewLiczniki(); } run("INSERT OR REPLACE INTO ustawienia(klucz,wartosc) VALUES ('woda_limit',?)", [String(v)]); save(); viewLiczniki(); };
   const dodaj = (typ, nr, nazwa) => { if (q('SELECT 1 FROM woda_liczniki WHERE nazwa=?', [nazwa]).length) return alert(`Licznik „${nazwa}” już jest.`); dodajLicznik(typ, nr, nazwa); save(); viewLiczniki(); };
