@@ -23,38 +23,17 @@
 * { box-sizing:border-box; }
 body { margin:0; font:15px/1.45 "Segoe UI", Arial, sans-serif; color:#1b1f24; background:var(--bg); }
 .hidden { display:none !important; }
-#shell { background:#fff; border-bottom:1px solid var(--brd); position:sticky; top:0; z-index:20; }
-#shell .top { display:flex; align-items:center; gap:18px; padding:8px 16px 0; flex-wrap:wrap; }
-#shell h1 { font-size:18px; margin:0 8px 0 0; white-space:nowrap; }
-#shell h1 small { font-weight:400; color:#666; font-size:13px; }
-#sekcje { display:flex; gap:2px; align-self:flex-end; }
-#sekcje button { font:inherit; font-weight:600; background:none; border:1px solid transparent; border-bottom:none; border-radius:8px 8px 0 0; padding:7px 16px; cursor:pointer; color:#33404f; }
-#sekcje button:hover { background:var(--acc2); }
-#sekcje button.on { background:var(--acc); color:#fff; }
-#statusy { margin-left:auto; font-size:12.5px; color:#555; text-align:right; line-height:1.35; padding-bottom:6px; }
-#statusy .err { color:var(--warn); font-weight:600; }
 @media screen and (max-width:760px) {
   html, body { max-width:100%; overflow-x:hidden; }
-  #shell { position:static; }
-  #shell .top { gap:6px 10px; padding:6px 10px 0; }
-  #shell h1 { font-size:16px; } #shell h1 small, #statusy { display:none; }
-  #sekcje { width:100%; flex-wrap:wrap; } #sekcje button { padding:6px 10px; white-space:nowrap; border-radius:8px; }
-  #konto { width:100%; margin:0 0 4px; }
-  #podmenu { padding:5px 8px; gap:2px; flex-wrap:nowrap; overflow-x:auto; } #podmenu button { white-space:nowrap; padding:4px 8px; }
   #appK main, #appR main { padding:10px; }
   #appK table.grid, #appR table.grid { display:block; overflow-x:auto; -webkit-overflow-scrolling:touch; }
   #appK table.grid th { top:0; }
-  body { padding-top:env(safe-area-inset-top); }
   input, select, textarea { font-size:16px !important; }   /* iPhone powiększa ekran przy polach z mniejszą czcionką (np. hasło przy starcie) */          /* iPhone: nic nie wchodzi pod zegar i baterię */
   #appK .umowy-lay, #appK .umowy-lay .form { grid-template-columns:1fr !important; }
   #appK .umowy-lay > *, #appK .umowy-lay .form > * { min-width:0; }
   #appK input, #appK select, #appK textarea, #appR input, #appR select, #appR textarea { max-width:100%; box-sizing:border-box; }
   #appR .cols > *, #appK main > * { min-width:0; }
 }
-#podmenu { display:flex; gap:4px; flex-wrap:wrap; padding:6px 16px; background:var(--acc2); border-top:3px solid var(--acc); }
-#podmenu button { font:inherit; background:none; border:1px solid transparent; border-radius:6px; padding:4px 11px; cursor:pointer; }
-#podmenu button:hover { background:#fff; }
-#podmenu button.on { background:#fff; border-color:var(--acc); color:var(--acc); font-weight:600; }
 #appK > nav, #appR > nav, #appK #start, #appR #start { display:none !important; }
 .app-off { display:none !important; }
 #powitanie { max-width:660px; margin:60px auto; text-align:center; background:#fff; border:1px solid var(--brd); border-radius:8px; padding:28px; }
@@ -76,10 +55,8 @@ html.dysk.gotowe #powitanie { opacity:1; }
 #logowanie button { font:inherit; padding:8px 18px; border-radius:6px; border:1px solid var(--acc); background:var(--acc); color:#fff; cursor:pointer; margin-top:4px; }
 #logowanie .blad { color:var(--warn); min-height:1.3em; margin:10px 0 0; }
 #logowanie .muted { color:#777; font-size:12.5px; margin:14px 0 0; }
-#btnBlokuj { font:inherit; font-size:13px; background:#fff; border:1px solid var(--brd); border-radius:6px; padding:4px 10px; cursor:pointer; align-self:center; }
-#btnBlokuj:hover { background:var(--acc2); }
-body.zablokowany #shell, body.zablokowany #appK, body.zablokowany #appR { display:none !important; }
-body.ladowanie #appK, body.ladowanie #appR { display:none !important; }
+body.zablokowany #shell, body.zablokowany #podmenu, body.zablokowany #appK, body.zablokowany #appR, body.zablokowany #appS { display:none !important; }
+body.ladowanie #appK, body.ladowanie #appR, body.ladowanie #appS, body.ladowanie #podmenu { display:none !important; }
 .uz-tab td, .uz-tab th { padding:4px 10px 4px 0; text-align:left; }
 @media print {
   /* na wydruku tylko program – bez elementów wstawianych przez rozszerzenia przeglądarki, okienka Google itp. */
@@ -105,7 +82,7 @@ body { margin:0; font: 15px/1.45 "Segoe UI", Arial, sans-serif; color:#1b1f24; b
 #appK button.b:disabled { opacity:.5; cursor:default; }
 #appK table.grid { border-collapse:collapse; width:100%; background:#fff; font-size:14px; }
 #appK table.grid th, #appK table.grid td { border:1px solid #dde1e7; padding:4px 7px; text-align:left; vertical-align:top; }
-#appK table.grid th { background:#eef1f5; position:sticky; top:57px; cursor:pointer; white-space:nowrap; }
+#appK table.grid th { background:#eef1f5; position:sticky; top:var(--gora, 0px); cursor:pointer; white-space:nowrap; }
 #appK table.grid tbody tr:hover { background:var(--acc2); }
 #appK table.grid tr.click { cursor:pointer; }
 #appK td.num { text-align:right; white-space:nowrap; }
@@ -349,18 +326,8 @@ body { background:#fff; }
   --pow:#1f2329; --pow2:#262b33; --txt:#e2e6eb; --txt2:#a9b1bb; }
 body { color:var(--txt); background:var(--bg); }
 a { color:#8cbcff; }
-#shell { background:var(--pow); border-bottom-color:var(--brd); }
-#shell h1 small, #statusy { color:var(--txt2); }
-#sekcje button { color:var(--txt); }
-#podmenu { background:#1b2433; }
-#podmenu button { color:var(--txt); }
-#podmenu button:hover, #podmenu button.on { background:var(--pow2); }
-#podmenu button.on { color:#8cbcff; border-color:var(--acc); }
 #powitanie, #logowanie { background:var(--pow); border-color:var(--brd); }
-#konto { color:var(--txt2); font-size:12px; margin-left:8px; }
-#konto a { color:var(--txt2); }
 #powitanie .muted, #logowanie .muted, #logowanie label { color:var(--txt2); }
-#logowanie input, #btnBlokuj { background:var(--pow2); color:var(--txt); border-color:var(--brd); }
 
 #appK input, #appK select, #appK textarea, #appR input, #appR select, #appR textarea { background:#111418; color:var(--txt); border-color:#47505c; }
 #appK button.b.sec, #appR button.b.sec { background:transparent; color:#8cbcff; }
@@ -397,11 +364,208 @@ a { color:#8cbcff; }
 #appK .umowa, #appK .pismo, #appK .report { border-color:#000; box-shadow:0 2px 14px #0008; }
 #appK .report th { background:#eee; }
 }
+
+/* =====================================================================
+   NOWY WYGLĄD (12.2026): menu boczne, kolor każdego działu, nagłówek działu z zakładkami,
+   ekran Start. Tylko ekran – wydruki i kartki dokumentów bez zmian.
+   ===================================================================== */
+@media screen {
+:root { --bg:#0f1217; --pow:#171b22; --pow2:#1f242d; --brd:#2b323d; --txt:#e7eaef; --txt2:#9aa5b3;
+  --bok:240px; --gora:0px; --r:10px; --cien:0 1px 2px #0006, 0 4px 18px #0003;
+  --sek:#8ea0b5; --sek-ink:#0f1217; --sek-jasny:#b9c6d6; }
+/* kolory działów */
+body[data-sekcja="start"] { --sek:#8ea0b5; --sek-ink:#0f1217; --sek-jasny:#c3cedb; }
+body[data-sekcja="kasa"]  { --sek:#e2a83c; --sek-ink:#1e1504; --sek-jasny:#f2c879; }
+body[data-sekcja="ew"]    { --sek:#4d8df5; --sek-ink:#fff;    --sek-jasny:#8fb8ff; }
+body[data-sekcja="woda"]  { --sek:#1fb2d3; --sek-ink:#04171c; --sek-jasny:#6fd6ee; }
+body[data-sekcja="dok"]   { --sek:#9f7ff0; --sek-ink:#fff;    --sek-jasny:#c4b0ff; }
+body[data-sekcja="ust"]   { --sek:#8b97a8; --sek-ink:#0f1217; --sek-jasny:#c0c9d5; }
+body[data-sekcja] { --acc:var(--sek); --acc2:color-mix(in srgb, var(--sek) 15%, var(--pow)); }
+.k-start { --sek:#8ea0b5; } .k-kasa { --sek:#e2a83c; } .k-ew { --sek:#4d8df5; } .k-woda { --sek:#1fb2d3; } .k-dok { --sek:#9f7ff0; } .k-ust { --sek:#8b97a8; }
+
+body { accent-color:var(--sek); font-family:"Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, Roboto, Arial, sans-serif; -webkit-font-smoothing:antialiased; }
+body.ma-menu:not(.zablokowany):not(.ladowanie) { padding-left:var(--bok); }
+svg.ik { width:20px; height:20px; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; flex:none; }
+
+/* ---- menu boczne ---- */
+#shell { position:fixed; left:0; top:0; bottom:0; width:var(--bok); z-index:30; display:flex; flex-direction:column;
+  background:#12151b; border-right:1px solid var(--brd); padding:14px 12px 12px; }
+#shell .marka { display:flex; align-items:center; gap:10px; padding:2px 6px 16px; border:0; background:none; color:inherit; font:inherit; cursor:pointer; text-align:left; }
+#shell .marka img { width:34px; height:34px; border-radius:9px; }
+#shell .marka b { display:block; font-size:16px; letter-spacing:.2px; }
+#shell .marka small { display:block; color:var(--txt2); font-size:11.5px; }
+#sekcje { display:flex; flex-direction:column; gap:3px; }
+#sekcje .grupa { font-size:11px; text-transform:uppercase; letter-spacing:.08em; color:#6d7785; padding:12px 10px 4px; }
+#sekcje button { display:flex; align-items:center; gap:11px; width:100%; font:inherit; font-size:14.5px; text-align:left; cursor:pointer;
+  background:none; color:var(--txt); border:0; border-radius:9px; padding:8px 10px; position:relative; }
+#sekcje button .ikb { width:32px; height:32px; border-radius:8px; display:grid; place-items:center; flex:none;
+  color:var(--sek); background:color-mix(in srgb, var(--sek) 14%, transparent); }
+#sekcje button .ikb svg.ik { width:18px; height:18px; }
+#sekcje button .krotka { display:none; }
+#sekcje button:hover { background:#1b2029; }
+#sekcje button.on { background:color-mix(in srgb, var(--sek) 13%, #12151b); font-weight:600; }
+#sekcje button.on::before { content:""; position:absolute; left:-12px; top:8px; bottom:8px; width:4px; border-radius:0 4px 4px 0; background:var(--sek); }
+#sekcje button.on .ikb { background:var(--sek); color:#0f1217; }
+#stopka { position:fixed; left:0; bottom:0; width:var(--bok); z-index:31; padding:10px 14px 14px; border-top:1px solid var(--brd);
+  background:#12151b; font-size:12px; color:var(--txt2); display:flex; flex-direction:column; gap:7px; }
+#statusy { display:flex; flex-direction:column; gap:2px; line-height:1.35; }
+#statusy > div { display:flex; gap:6px; align-items:baseline; min-width:0; }
+#statusy > div span { overflow-wrap:anywhere; }
+#statusy > div::before { content:""; width:7px; height:7px; border-radius:50%; background:#3fb96b; flex:none; transform:translateY(-1px); }
+#statusy .err { color:var(--warn); font-weight:600; }
+#statusy > div:has(.err)::before { background:var(--warn); }
+#konto { color:var(--txt2); line-height:1.5; word-break:break-word; }
+#konto a { color:var(--txt2); }
+#konto a:hover { color:var(--txt); }
+#btnBlokuj { display:flex; align-items:center; gap:8px; font:inherit; font-size:13px; cursor:pointer; padding:7px 10px; border-radius:8px;
+  background:var(--pow2); color:var(--txt); border:1px solid var(--brd); }
+#btnBlokuj:hover { border-color:#4a5462; }
+#btnBlokuj svg.ik { width:16px; height:16px; }
+body.ladowanie #stopka, body.zablokowany #stopka, #shell.hidden ~ #stopka { display:none !important; }
+
+/* ---- nagłówek działu z zakładkami ---- */
+#podmenu { position:sticky; top:0; z-index:20; padding:16px 26px 0; border-bottom:1px solid var(--brd);
+  background:linear-gradient(100deg, color-mix(in srgb, var(--sek) 17%, var(--bg)) 0%, var(--bg) 55%); backdrop-filter:blur(8px); }
+#podmenu:empty { display:none; }
+#podmenu .tyt { display:flex; align-items:center; gap:14px; }
+#podmenu .tyt .ikb { width:42px; height:42px; border-radius:11px; display:grid; place-items:center; background:var(--sek); color:#0f1217; flex:none; }
+#podmenu .tyt .ikb svg.ik { width:23px; height:23px; }
+#podmenu .tyt h1 { margin:0; font-size:21px; font-weight:650; letter-spacing:.1px; }
+#podmenu .tyt p { margin:1px 0 0; color:var(--txt2); font-size:13px; }
+#podmenu .zakladki { display:flex; gap:4px; margin-top:12px; overflow-x:auto; scrollbar-width:none; }
+#podmenu .zakladki::-webkit-scrollbar { display:none; }
+#podmenu .zakladki button { font:inherit; font-size:14px; white-space:nowrap; cursor:pointer; background:none; color:var(--txt2);
+  border:0; border-bottom:3px solid transparent; padding:8px 12px 9px; border-radius:7px 7px 0 0; }
+#podmenu .zakladki button:hover { color:var(--txt); background:#ffffff08; }
+#podmenu .zakladki button.on { color:var(--txt); font-weight:600; border-bottom-color:var(--sek); }
+
+/* ---- treść ---- */
+#appK main, #appR main { padding:22px 26px 40px; max-width:1520px; margin:0; }
+#appK .bar, #appR .bar { gap:8px; margin-bottom:14px; }
+#appK .bar h2, #appR .bar h2 { font-size:19px; font-weight:650; margin-right:14px; }
+#appK .card, #appR .card, #appK fieldset, #appR .kpcard { border-radius:var(--r); box-shadow:var(--cien); }
+#appK .card, #appR .card { padding:16px 18px; }
+#appR .tile { border-radius:var(--r); padding:12px 14px; box-shadow:var(--cien); }
+#appR .tile .l { font-size:12.5px; }
+#appR table.grid th.num { text-align:right; }
+#appR table.kasa-tab td:nth-child(-n+3), #appR table.kasa-tab td:nth-child(6), #appR table.kasa-tab td:nth-child(7) { white-space:nowrap; }
+#appR .tile .v { font-size:22px; margin-top:3px; font-variant-numeric:tabular-nums; }
+#appR .tile.glowna { border-color:color-mix(in srgb, var(--sek) 55%, var(--brd)); background:color-mix(in srgb, var(--sek) 9%, var(--pow)); }
+#appK input, #appK select, #appK textarea, #appR input, #appR select, #appR textarea { border-radius:7px; padding:6px 9px; background:#0f1217; border-color:#363e4a; }
+#appK input:focus, #appK select:focus, #appK textarea:focus, #appR input:focus, #appR select:focus, #appR textarea:focus,
+#logowanie input:focus { outline:none; border-color:var(--sek); box-shadow:0 0 0 3px color-mix(in srgb, var(--sek) 30%, transparent); }
+#appK button.b, #appR button.b { border-radius:8px; padding:7px 14px; font-weight:600; color:var(--sek-ink); transition:filter .12s, background .12s; }
+#appK button.b:hover:not(:disabled), #appR button.b:hover:not(:disabled) { filter:brightness(1.12); }
+#appK button.b.sec, #appR button.b.sec { color:var(--sek-jasny); border-color:color-mix(in srgb, var(--sek) 45%, var(--brd)); font-weight:500; }
+#appK button.b.sec:hover:not(:disabled), #appR button.b.sec:hover:not(:disabled) { background:color-mix(in srgb, var(--sek) 12%, transparent); filter:none; }
+#appK button.b.del, #appR button.b.del { color:var(--warn); border-color:color-mix(in srgb, var(--warn) 60%, transparent); font-weight:500; }
+#appR button.b.sm { padding:3px 9px; }
+#appK table.grid, #appR table.grid { border-radius:var(--r); font-size:14px; font-variant-numeric:tabular-nums; }
+#appK table.grid th, #appR table.grid th { background:var(--pow2); color:var(--txt2); font-weight:600; font-size:13px; }
+#appK table.grid th, #appK table.grid td, #appR table.grid th, #appR table.grid td { border-color:#272d37; padding:6px 9px; }
+#appK table.grid tbody tr:nth-child(even), #appR table.grid tbody tr:nth-child(even) { background:#ffffff05; }
+#appK table.grid tbody tr:hover, #appR table.grid tbody tr:hover { background:var(--acc2); }
+#appR table.grid tfoot th { color:var(--txt); }
+#appK .wrap { border-radius:var(--r); }
+#appR dialog { border-radius:14px; box-shadow:0 20px 60px #000a; }
+#appR dialog .dh { border-top:4px solid var(--sek); }
+a { color:var(--sek-jasny); }
+
+/* kasa: przyciski w dwóch grupach */
+#appR .grupy { display:flex; flex-wrap:wrap; gap:10px 14px; margin-bottom:16px; }
+#appR .grupa { display:flex; flex-wrap:wrap; align-items:center; gap:6px; padding:6px 8px; border-radius:var(--r); background:var(--pow); border:1px solid var(--brd); }
+#appR .grupa button.b { padding:6px 10px; }
+#appR .grupa > span { font-size:12px; text-transform:uppercase; letter-spacing:.06em; font-weight:600; margin:0 4px 0 2px; }
+#appR .grupa.plus > span { color:var(--ok); } #appR .grupa.minus > span { color:var(--warn); }
+
+/* ---- ekran Start ---- */
+#appS { padding:30px 30px 50px; max-width:1240px; }
+#appS .powitanie h1 { margin:0; font-size:27px; font-weight:650; }
+#appS .powitanie p { margin:4px 0 0; color:var(--txt2); }
+#appS h3 { font-size:12px; text-transform:uppercase; letter-spacing:.08em; color:#6d7785; margin:30px 0 10px; }
+#appS .szybkie { display:grid; grid-template-columns:repeat(auto-fill, minmax(230px, 1fr)); gap:12px; }
+#appS .szybkie button { display:flex; align-items:center; gap:12px; text-align:left; font:inherit; cursor:pointer; color:var(--txt);
+  background:var(--pow); border:1px solid var(--brd); border-radius:12px; padding:14px; box-shadow:var(--cien); transition:border-color .12s, transform .12s; }
+#appS .szybkie button:hover { border-color:var(--sek); transform:translateY(-1px); }
+#appS .szybkie .ikb { width:40px; height:40px; border-radius:10px; display:grid; place-items:center; background:var(--sek); color:#0f1217; flex:none; }
+#appS .szybkie b { display:block; font-size:15px; }
+#appS .szybkie small { display:block; color:var(--txt2); font-size:12.5px; margin-top:1px; }
+#appS .dzialy { display:grid; grid-template-columns:repeat(auto-fill, minmax(340px, 1fr)); gap:14px; }
+#appS .dzial { background:var(--pow); border:1px solid var(--brd); border-top:4px solid var(--sek); border-radius:12px; padding:16px 16px 10px; box-shadow:var(--cien); }
+#appS .dzial header { display:flex; align-items:center; gap:12px; margin-bottom:8px; }
+#appS .dzial header .ikb { width:36px; height:36px; border-radius:9px; display:grid; place-items:center; color:var(--sek); background:color-mix(in srgb, var(--sek) 15%, transparent); }
+#appS .dzial header b { font-size:17px; }
+#appS .dzial header small { display:block; color:var(--txt2); font-size:12.5px; }
+#appS .dzial ul { list-style:none; margin:0; padding:0; }
+#appS .dzial li button { display:flex; align-items:center; gap:10px; width:100%; text-align:left; font:inherit; cursor:pointer; background:none; color:var(--txt);
+  border:0; border-top:1px solid #232934; padding:9px 4px; }
+#appS .dzial li:first-child button { border-top:0; }
+#appS .dzial li button:hover { background:#ffffff06; }
+#appS .dzial li button span { flex:1; }
+#appS .dzial li button small { display:block; color:var(--txt2); font-size:12.5px; }
+#appS .dzial li button svg.ik { width:16px; height:16px; color:#5d6775; }
+#appS .dzial li button:hover svg.ik { color:var(--sek); }
+
+/* ---- ekran powitalny i logowanie ---- */
+#powitanie, #logowanie { border-radius:16px; box-shadow:0 20px 60px #0008; }
+#powitanie h2, #logowanie h2 { display:flex; align-items:center; justify-content:center; gap:12px; }
+#powitanie h2 img, #logowanie h2 img { width:40px; height:40px; border-radius:10px; }
+#powitanie button, #logowanie button { border-radius:9px; padding:9px 20px; font-weight:600; }
+#logowanie input { background:#0f1217; color:var(--txt); border-color:#363e4a; border-radius:8px; padding:9px 10px; }
+
+/* ---- średni ekran: wąskie menu z samymi ikonami ---- */
+@media (max-width:1100px) and (min-width:761px) {
+  :root { --bok:84px; }
+  #shell { padding:12px 6px; }
+  #shell .marka { justify-content:center; padding:2px 0 12px; } #shell .marka div { display:none; }
+  #sekcje .grupa { display:none; }
+  #sekcje button { flex-direction:column; gap:4px; padding:7px 2px; font-size:11px; text-align:center; }
+  #sekcje button .pelna { display:none; } #sekcje button .krotka { display:block; }
+  #sekcje button.on::before { left:-6px; }
+  #stopka { width:var(--bok); padding:8px 6px 10px; align-items:center; }
+  #statusy, #konto { display:none; }
+  #btnBlokuj span { display:none; }
+  #appK main, #appR main { padding:18px 18px 40px; }
+  #podmenu { padding:14px 18px 0; }
+}
+
+/* ---- telefon: menu na dole, nagłówek nie przykleja się ---- */
+@media (max-width:760px) {
+  body.ma-menu:not(.zablokowany):not(.ladowanie) { padding-left:0; padding-bottom:calc(66px + env(safe-area-inset-bottom)); }
+  body { padding-top:env(safe-area-inset-top); }
+  #shell { top:auto; right:0; width:auto; height:calc(62px + env(safe-area-inset-bottom)); flex-direction:row; padding:4px 4px env(safe-area-inset-bottom);
+    border-right:0; border-top:1px solid var(--brd); background:#12151bf2; backdrop-filter:blur(10px); }
+  #shell .marka { display:none; }
+  #sekcje { flex-direction:row; flex:1; gap:0; }
+  #sekcje .grupa { display:none; }
+  #sekcje button { flex:1; flex-direction:column; gap:2px; padding:5px 0; font-size:10.5px; text-align:center; border-radius:10px; min-width:0; }
+  #sekcje button .ikb { width:30px; height:28px; background:none; }
+  #sekcje button .pelna { display:none; } #sekcje button .krotka { display:block; }
+  #sekcje button.on { background:none; color:var(--sek-jasny); }
+  #sekcje button.on .ikb { background:color-mix(in srgb, var(--sek) 22%, transparent); color:var(--sek); }
+  #sekcje button.on::before { display:none; }
+  #stopka { position:static; width:auto; border:0; background:none; padding:10px 14px 0; flex-direction:row; align-items:center; flex-wrap:wrap; gap:6px 10px; }
+  body:not([data-sekcja="start"]) #stopka { display:none; }
+  #statusy { display:none; }
+  #podmenu { position:static; padding:12px 12px 0; }
+  #podmenu .tyt .ikb { width:36px; height:36px; } #podmenu .tyt h1 { font-size:19px; } #podmenu .tyt p { display:none; }
+  #podmenu .zakladki { margin:8px -12px 0; padding:0 8px; }
+  #podmenu .zakladki button { padding:7px 10px 8px; font-size:14px; }
+  #appK main, #appR main { padding:12px; }
+  #appS { padding:16px 14px 30px; }
+  #appS .powitanie h1 { font-size:23px; }
+  #appS .dzialy { grid-template-columns:1fr; }
+  #appS .szybkie { grid-template-columns:1fr 1fr; gap:10px; }
+  #appS .szybkie button { flex-direction:column; align-items:flex-start; gap:8px; padding:12px; }
+  #appS .szybkie small { display:none; }
+  #appR .grupa { width:100%; }
+}
+}
 </style>
 </head>
 <body class="ladowanie">
 <div id="logowanie" class="hidden">
-  <h2>🔒 Manhattan – logowanie</h2>
+  <h2><img src="ikona-192.png" alt="">Manhattan – logowanie</h2>
   <form id="logForm" autocomplete="off">
     <label>Użytkownik<input id="logLogin" autocomplete="username"></label>
     <label>Hasło<input id="logHaslo" type="password" autocomplete="current-password"></label>
@@ -411,18 +575,24 @@ a { color:#8cbcff; }
   <p class="muted">Nie pamiętasz hasła? Zobacz README w repozytorium programu na GitHubie (część „Zapomniane hasło”).</p>
 </div>
 <div id="powitanie">
-  <h2>🏬 Spółka Kupiecka „Manhattan” – program</h2>
+  <h2><img src="ikona-192.png" alt="">Spółka Kupiecka „Manhattan”</h2>
   <p>Kasa (RapKas) i Księga udziałów w jednym programie.</p>
   <p id="opisStartu">Dane programu są na Twoim Dysku Google, w folderze „Manhattan – dane programu”.<br>Zaloguj się kontem Google, na którym są te dane.</p>
   <p><button id="btnStart" disabled>Wczytywanie…</button></p>
   <p class="muted" id="info"></p>
   <p class="muted"><a href="#" id="inny">Wybierz inny folder</a></p>
 </div>
-<header id="shell" class="hidden">
-  <div class="top"><h1>🏬 Manhattan <small>kasa · wspólnicy · umowy</small></h1><div id="sekcje"></div>
-    <div id="statusy"><div>Księga: <span id="statusK"></span></div><div>Kasa: <span id="statusR"></span></div></div><button id="btnBlokuj" class="hidden" title="Zablokuj program (wymaga ponownego zalogowania)">🔒 <span id="kto"></span></button><span id="konto"></span></div>
-  <div id="podmenu"></div>
-</header>
+<nav id="shell" class="hidden" aria-label="Działy programu">
+  <button class="marka" id="marka" title="Ekran startowy"><img src="ikona-192.png" alt=""><div><b>Manhattan</b><small>Spółka Kupiecka</small></div></button>
+  <div id="sekcje"></div>
+</nav>
+<div id="stopka">
+  <div id="statusy"><div>Księga: <span id="statusK"></span></div><div>Kasa: <span id="statusR"></span></div></div>
+  <button id="btnBlokuj" class="hidden" title="Zablokuj program (wymaga ponownego zalogowania)"><svg class="ik" viewBox="0 0 24 24"><rect x="5" y="10.5" width="14" height="10" rx="2"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3"/></svg><span>Zablokuj · <span id="kto"></span></span></button>
+  <span id="konto"></span>
+</div>
+<header id="podmenu"></header>
+<div id="appS" class="app-off"></div>
 <div id="appK" class="app-off">
 <nav id="nav" class="hidden">
     <button data-v="osoby">Osoby i firmy</button>
@@ -2572,14 +2742,16 @@ function viewKasa() {
     <span style="flex:1"></span>
     ${setting('podpis_img') ? `<label class="muted" title="Podpis wgrywa się w Ustawienia → Kasa i nominały"><input type="checkbox" id="prPodp" ${setting('podpis_raport') !== '0' ? 'checked' : ''}> z moim podpisem</label>` : ''}
     <button class="b sec" id="prRK">🖨 Drukuj raport kasowy</button></div>
-  <div class="bar">
-    <button class="b" data-new="RFD">+ RFD</button>
-    <button class="b" id="kpFakt">+ KP z faktur</button>
-    <button class="b sec" data-new="KP">+ KP ręcznie</button>
-    <button class="b" data-new="KW">+ KW</button>
-    <button class="b sec" data-new="WPLATOMAT">+ Wpłata do wpłatomatu</button>
-    <button class="b sec" data-new="INNY_ROZCHOD">+ Inny rozchód</button>
-    <button class="b sec" data-new="INNY_PRZYCHOD">+ Inny przychód</button>
+  <div class="grupy">
+    <div class="grupa plus"><span>Przychód</span>
+      <button class="b" data-new="RFD" title="Raport dobowy z kasy fiskalnej (RFD) z nominałami">+ Raport dobowy</button>
+      <button class="b" id="kpFakt" title="KP do faktur z Subiekta">+ KP z faktur</button>
+      <button class="b sec" data-new="KP">+ KP ręcznie</button>
+      <button class="b sec" data-new="INNY_PRZYCHOD">+ Inny przychód</button></div>
+    <div class="grupa minus"><span>Rozchód</span>
+      <button class="b" data-new="KW" title="Wydatek z kasy na podstawie faktury">+ KW</button>
+      <button class="b sec" data-new="WPLATOMAT">+ Wpłata do wpłatomatu</button>
+      <button class="b sec" data-new="INNY_ROZCHOD">+ Inny rozchód</button></div>
   </div>
   <div id="zTel"></div>
   <div id="zRfm"></div>
@@ -2588,12 +2760,12 @@ function viewKasa() {
     <div class="tile"><div class="l">Z przeniesienia (stan na początek)</div><div class="v">${zl(pocz)}</div></div>
     <div class="tile"><div class="l">Przychód w miesiącu</div><div class="v">${zl(prz)}</div></div>
     <div class="tile"><div class="l">Rozchód w miesiącu</div><div class="v">${zl(roz)}</div></div>
-    <div class="tile"><div class="l">Stan kasy (do przeniesienia)</div><div class="v">${zl(konc)}</div></div>
+    <div class="tile glowna"><div class="l">Stan kasy (do przeniesienia)</div><div class="v">${zl(konc)}</div></div>
     <div class="tile ${roznica > 0 ? 'good' : roznica < 0 ? 'bad' : ''}"><div class="l">Nominały ${biezacy ? 'teraz' : 'na koniec miesiąca'} / różnica</div>
       <div class="v">${zl(nom.razem)}</div><div class="${roznica > 0 ? 'surplus' : roznica < 0 ? 'shortage' : 'muted'}">${roznica === 0 ? 'kasa się zgadza' : (roznica > 0 ? 'nadwyżka ' : 'brak ') + zl(Math.abs(roznica))}</div></div>
   </div>
   <div class="cols"><div>
-  <table class="grid"><thead><tr><th>Poz.</th><th>Data</th><th>Dowód</th><th>Tytuł wpł./wypł.</th><th>Kontrahent</th><th class="num">Przychód</th><th class="num">Rozchód</th><th></th></tr></thead><tbody>`;
+  <table class="grid kasa-tab"><thead><tr><th>Poz.</th><th>Data</th><th>Dowód</th><th>Tytuł wpł./wypł.</th><th>Kontrahent</th><th class="num">Przychód</th><th class="num">Rozchód</th><th></th></tr></thead><tbody>`;
   lista.forEach((w, i) => {
     html += `<tr><td class="num">${i + 1}</td><td>${fmtDate(w.data)}</td><td>${esc(symbolWpisu(w))}</td><td>${esc(w.tytul)}</td><td>${esc(w.kontrahent || '')}</td>
       <td class="num">${w.przychod ? zl(w.przychod) : ''}</td><td class="num">${w.rozchod ? zl(w.rozchod) : ''}</td>
@@ -3500,12 +3672,45 @@ window.APP_R = {
   window.addEventListener('beforeunload', zapisz);
 })();
 
+/* Działy programu. Każdy ma swój kolor (CSS: body[data-sekcja]) i ikonę; pozycja: [program, widok, nazwa, opis]. */
+const IKONY = {
+  start: '<path d="M3.5 10.5 12 3.5l8.5 7"/><path d="M5.5 9v11h13V9"/><path d="M10 20v-5.5h4V20"/>',
+  kasa: '<rect x="2.5" y="6" width="19" height="12" rx="2.2"/><circle cx="12" cy="12" r="2.6"/><path d="M6 9.5h.01M18 14.5h.01"/>',
+  ew: '<path d="M3.5 20V9.5L12 4l8.5 5.5V20"/><path d="M9 20v-6h6v6"/><path d="M3.5 20h17"/>',
+  woda: '<path d="M12 3.2s6.4 6.9 6.4 11.4a6.4 6.4 0 0 1-12.8 0C5.6 10.1 12 3.2 12 3.2z"/><path d="M9.2 14.8a2.9 2.9 0 0 0 2.6 2.8"/>',
+  dok: '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h4"/>',
+  ust: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
+  dalej: '<path d="m9 6 6 6-6 6"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>',
+  liczy: '<path d="M4 19V5M4 19h16M8 15v-4M12 15V8M16 15v-6"/>',
+};
+const ikona = k => `<svg class="ik" viewBox="0 0 24 24" aria-hidden="true">${IKONY[k] || ''}</svg>`;
 const SEKCJE = [
-  {id: 'kasa', nazwa: '💰 Kasa', poz: [['R', 'kasa', 'Raport kasowy'], ['R', 'faktury', 'Faktury → KP'], ['R', 'nominaly', 'Nominały'], ['R', 'szukaj', 'Szukaj w kasie'], ['R', 'inwentaryzacja', 'Inwentaryzacja kasy']]},
-  {id: 'ew', nazwa: '📒 Wspólnicy i lokale', poz: [['K', 'osoby', 'Osoby i firmy'], ['K', 'kioski', 'Kioski i pomieszczenia'], ['K', 'przepustki', 'Przepustki']]},
-  {id: 'woda', nazwa: '💧 Woda', poz: [['K', 'woda', 'Rozliczenia'], ['K', 'woda_odczyty', 'Odczyty liczników'], ['K', 'woda_liczniki', 'Liczniki']]},
-  {id: 'dok', nazwa: '📄 Dokumenty', poz: [['K', 'umowy', 'Umowy'], ['K', 'koperty', 'Koperty'], ['K', 'pisma', 'Zaświadczenia i zawiadomienia'], ['K', 'raporty', 'Walne zgromadzenie'], ['K', 'kwerendy', 'Kwerendy (dane do Worda)']]},
-  {id: 'ust', nazwa: '⚙ Ustawienia', poz: [['K', 'ustawienia', 'Spółka, zarząd, umowy'], ['K', 'stawki', 'Stawki czynszu'], ['R', 'ustawienia', 'Kasa i nominały']]},
+  {id: 'start', nazwa: 'Start', krotka: 'Start', opis: 'Co gdzie jest w programie', poz: [['S', 'start', 'Start', '']]},
+  {id: 'kasa', nazwa: 'Kasa', krotka: 'Kasa', opis: 'Wpływy i wydatki, raporty dobowe, dokumenty KP i KW', poz: [
+    ['R', 'kasa', 'Raport kasowy', 'Miesiąc w kasie: raporty dobowe, KP, KW, stan kasy'],
+    ['R', 'faktury', 'Faktury → KP', 'Faktury z Subiekta, które czekają na dokument KP'],
+    ['R', 'nominaly', 'Nominały', 'Ile jakich banknotów i monet jest w kasie'],
+    ['R', 'szukaj', 'Szukaj w kasie', 'Znajdź dokument, kwotę albo kontrahenta'],
+    ['R', 'inwentaryzacja', 'Inwentaryzacja kasy', 'Protokół na koniec roku (31 grudnia)']]},
+  {id: 'ew', nazwa: 'Wspólnicy i lokale', krotka: 'Wspólnicy', opis: 'Udziałowcy, najemcy, kioski i pomieszczenia', poz: [
+    ['K', 'osoby', 'Osoby i firmy', 'Wspólnicy, najemcy i ich dane kontaktowe'],
+    ['K', 'kioski', 'Kioski i pomieszczenia', 'Lokale na placu i kto je zajmuje'],
+    ['K', 'przepustki', 'Przepustki', 'Przepustki wydane dla kiosków']]},
+  {id: 'woda', nazwa: 'Woda', krotka: 'Woda', opis: 'Odczyty liczników i rozliczenie faktury Wodociągów', poz: [
+    ['K', 'woda', 'Rozliczenia', 'Faktura Wodociągów podzielona na kioski'],
+    ['K', 'woda_odczyty', 'Odczyty liczników', 'Stany liczników, także odczyty z telefonu'],
+    ['K', 'woda_liczniki', 'Liczniki', 'Kto ma licznik i kto płaci za wodę wspólną']]},
+  {id: 'dok', nazwa: 'Dokumenty', krotka: 'Dokumenty', opis: 'Umowy, pisma, koperty i dokumenty na walne zgromadzenie', poz: [
+    ['K', 'umowy', 'Umowy', 'Umowy poddzierżawy, najmu i cesji do wydruku'],
+    ['K', 'pisma', 'Zaświadczenia i zawiadomienia', 'Zaświadczenie do Sanepidu, zawiadomienia o udziałach'],
+    ['K', 'koperty', 'Koperty', 'Adresy wspólników na kopertach'],
+    ['K', 'raporty', 'Walne zgromadzenie', 'Lista obecności, potwierdzenia, udziałowcy do KRS'],
+    ['K', 'kwerendy', 'Kwerendy (dane do Worda)', 'Gotowe zestawienia z bazy']]},
+  {id: 'ust', nazwa: 'Ustawienia', krotka: 'Ustawienia', opis: 'Dane spółki, użytkownicy, stawki, kasy fiskalne', poz: [
+    ['K', 'ustawienia', 'Spółka, zarząd, użytkownicy', 'Dane spółki i zarządu, hasła do programu'],
+    ['K', 'stawki', 'Stawki czynszu', 'Stawki za m² na kolejne lata'],
+    ['R', 'ustawienia', 'Kasa i nominały', 'Kasy fiskalne, nominały, podpis, telefon do SMS']]},
 ];
 const DIR_K = 'Księga udziałów', DIR_R = 'RapKas';
 let aktSekcja = 'kasa';
@@ -3516,26 +3721,59 @@ async function kvGet(k) { try { const d = await idb(); return await new Promise(
 async function kvSet(k, v) { try { const d = await idb(); d.transaction('kv', 'readwrite').objectStore('kv').put(v, k); } catch {} }
 
 function rysujMenu() {
-  el('sekcje').innerHTML = SEKCJE.map(s => `<button data-s="${s.id}" class="${s.id === aktSekcja ? 'on' : ''}">${s.nazwa}</button>`).join('');
+  document.body.dataset.sekcja = aktSekcja;
+  el('sekcje').innerHTML = SEKCJE.map((s, i) => (i === 1 ? '<div class="grupa">Działy</div>' : i === SEKCJE.length - 1 ? '<div class="grupa">Program</div>' : '') +
+    `<button data-s="${s.id}" class="k-${s.id}${s.id === aktSekcja ? ' on' : ''}" title="${s.opis}"><span class="ikb">${ikona(s.id)}</span><span class="pelna">${s.nazwa}</span><span class="krotka">${s.krotka}</span></button>`).join('');
   const s = SEKCJE.find(x => x.id === aktSekcja);
-  el('podmenu').innerHTML = s.poz.map(([a, v, n]) => `<button data-a="${a}" data-v="${v}">${n}</button>`).join('');
+  el('podmenu').innerHTML = s.id === 'start' ? '' : `<div class="tyt"><span class="ikb">${ikona(s.id)}</span><div><h1>${s.nazwa}</h1><p>${s.opis}</p></div></div>
+    <div class="zakladki" role="tablist">${s.poz.map(([a, v, n, o]) => `<button data-a="${a}" data-v="${v}" title="${o}">${n}</button>`).join('')}</div>`;
+  ustawGore();
 }
+/* wysokość przyklejonego nagłówka działu – żeby nagłówki tabel przyklejały się tuż pod nim */
+function ustawGore() {
+  const p = el('podmenu'); const h = p && getComputedStyle(p).position === 'sticky' ? p.offsetHeight : 0;
+  document.body.style.setProperty('--gora', h + 'px');
+}
+window.addEventListener('resize', ustawGore);
 function otworz(app, v) {
-  el('appK').classList.toggle('app-off', app !== 'K'); el('appR').classList.toggle('app-off', app !== 'R');
+  el('appK').classList.toggle('app-off', app !== 'K'); el('appR').classList.toggle('app-off', app !== 'R'); el('appS').classList.toggle('app-off', app !== 'S');
+  if (app === 'S') { rysujStart(); window.SHELL.zaznacz('S', 'start'); window.scrollTo(0, 0); return; }
   window['APP_' + app].show(v);
 }
+/* ---- ekran Start: wszystkie działy z opisem, najczęstsze czynności ---- */
+function rysujStart() {
+  const d = new Date(), godz = d.getHours();
+  const kto = (el('kto').textContent || '').trim();
+  const imie = kto ? ', ' + kto.charAt(0).toUpperCase() + kto.slice(1) : '';
+  const data = d.toLocaleDateString('pl-PL', {weekday: 'long', day: 'numeric', month: 'long', year: 'numeric'});
+  const SZYBKIE = [
+    ['kasa', 'R', 'kasa', 'Raport kasowy', 'Wpisz raport dobowy, KP albo KW'],
+    ['kasa', 'R', 'faktury', 'Faktury → KP', 'Wystaw KP do zapłaconych faktur'],
+    ['woda', 'K', 'woda_odczyty', 'Odczyty liczników', 'Nowy odczyt albo odczyt z telefonu'],
+    ['ew', 'K', 'osoby', 'Osoby i firmy', 'Znajdź wspólnika lub najemcę'],
+  ];
+  el('appS').innerHTML = `<div class="powitanie"><h1>${godz < 18 ? 'Dzień dobry' : 'Dobry wieczór'}${imie}</h1><p>${data} · Spółka Kupiecka „Manhattan”</p></div>
+    <h3>Najczęstsze czynności</h3>
+    <div class="szybkie">${SZYBKIE.map(([k, a, v, n, o]) => `<button class="k-${k}" data-a="${a}" data-v="${v}"><span class="ikb">${ikona(k)}</span><span><b>${n}</b><small>${o}</small></span></button>`).join('')}</div>
+    <h3>Działy programu</h3>
+    <div class="dzialy">${SEKCJE.filter(s => s.id !== 'start').map(s => `<section class="dzial k-${s.id}"><header><span class="ikb">${ikona(s.id)}</span><div><b>${s.nazwa}</b><small>${s.opis}</small></div></header>
+      <ul>${s.poz.map(([a, v, n, o]) => `<li><button data-a="${a}" data-v="${v}"><span>${n}<small>${o}</small></span>${ikona('dalej')}</button></li>`).join('')}</ul></section>`).join('')}</div>`;
+}
+el('appS').onclick = e => { const b = e.target.closest('button[data-a]'); if (b) otworz(b.dataset.a, b.dataset.v); };
+el('marka').onclick = () => otworz('S', 'start');
 window.SHELL = {
+  otworz: (a, v) => otworz(a, v),
   zaznacz(app, v) {   // moduł zmienił widok – podświetl właściwą pozycję menu
     const s = SEKCJE.find(x => x.poz.some(p => p[0] === app && p[1] === v));
     if (s && s.id !== aktSekcja) { aktSekcja = s.id; rysujMenu(); }
     el('podmenu').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.a === app && b.dataset.v === v));
-    el('appK').classList.toggle('app-off', app !== 'K'); el('appR').classList.toggle('app-off', app !== 'R');
+    el('appK').classList.toggle('app-off', app !== 'K'); el('appR').classList.toggle('app-off', app !== 'R'); el('appS').classList.toggle('app-off', app !== 'S');
     try { localStorage.setItem('manhattan_widok', app + '|' + v); } catch {}
   },
 };
 el('sekcje').onclick = e => { const b = e.target.closest('button'); if (!b) return; aktSekcja = b.dataset.s; rysujMenu();
   const p = SEKCJE.find(x => x.id === aktSekcja).poz[0]; otworz(p[0], p[1]); };
-el('podmenu').onclick = e => { const b = e.target.closest('button'); if (b) otworz(b.dataset.a, b.dataset.v); };
+el('podmenu').onclick = e => { const b = e.target.closest('button[data-a]'); if (b) otworz(b.dataset.a, b.dataset.v); };
 
 /* ---- tryb „serwer w tle” (skrót Manhattan uruchamia serwer.ps1): pliki przez 127.0.0.1, bez pytania o zgodę ---- */
 const SERWER = location.protocol === 'http:' && /^(127\.0\.0\.1|localhost)$/.test(location.hostname);
@@ -3631,6 +3869,7 @@ function odblokuj(u) {
   zalogowany = u.login; try { localStorage.setItem('manhattan_login', u.login); } catch {}
   document.body.classList.remove('zablokowany'); el('logowanie').classList.add('hidden');
   el('kto').textContent = u.login; el('btnBlokuj').classList.remove('hidden'); ostatniRuch = Date.now();
+  if (!el('appS').classList.contains('app-off')) rysujStart();     // powitanie z imieniem
 }
 el('logForm').onsubmit = async e => {
   e.preventDefault(); el('logInfo').textContent = 'Sprawdzam…';
@@ -3752,10 +3991,8 @@ async function start(dir) {
   el('info').textContent = 'Otwieram kasę…';
   if (!(await APP_R.attach(SQL, rd))) return;
   if (uzytkownicy().length) zablokuj();          // najpierw blokada – żeby dane nie mignęły na ekranie przed logowaniem
-  el('powitanie').classList.add('hidden'); el('shell').classList.remove('hidden'); document.body.classList.remove('ladowanie');
-  let ost = 'R|kasa'; try { ost = localStorage.getItem('manhattan_widok') || ost; } catch {}
-  const [a, v] = ost.split('|'); const s = SEKCJE.find(x => x.poz.some(p => p[0] === a && p[1] === v)) || SEKCJE[0];
-  aktSekcja = s.id; rysujMenu(); otworz(a, v);
+  el('powitanie').classList.add('hidden'); el('shell').classList.remove('hidden'); document.body.classList.add('ma-menu'); document.body.classList.remove('ladowanie');
+  aktSekcja = 'start'; rysujMenu(); otworz('S', 'start');      // program zawsze otwiera się na ekranie Start
   setTimeout(() => window.SHELL.archiwum(false).catch(e => console.warn('Archiwum:', e)), 5000);   // w tle, nie przeszkadza w pracy
 }
 /* ---- archiwum także na dysku laptopa (np. D:\\Archiwum\\Manhattan) ----

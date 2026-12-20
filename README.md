@@ -51,6 +51,15 @@ Strona na iPhone'a: **https://mwardawa-star.github.io/manhattan/raport.html** (S
 
 Na ekranie Raport kasowy, obok wyboru miesiąca. Otwierają w nowej karcie (na iPhonie – w aplikacji Dysk Google, jeśli jest zainstalowana) główny folder skanów na Dysku Google konta programu: `RapKas/Raporty dobowe – skany` albo `RapKas/Raporty miesięczne – skany`. W środku są podfoldery lat, więc przycisk nie wymaga zmian, gdy przybywa lat i plików. Folder jest tworzony przy pierwszym kliknięciu, jeśli jeszcze go nie ma. Widoczne tylko w wersji na Dysku Google.
 
+## Wygląd programu (od 12.2026)
+
+- **Menu boczne z działami**, każdy w swoim kolorze: Kasa (złoty), Wspólnicy i lokale (niebieski), Woda (turkusowy), Dokumenty (fioletowy), Ustawienia (szary). Kolor działu mają też jego przyciski, zakładki i nagłówek, więc od razu widać, gdzie się jest.
+- **Nagłówek działu** u góry strony: nazwa, jedno zdanie opisu i zakładki z widokami tego działu (przyklejony przy przewijaniu).
+- **Ekran Start** (program otwiera się na nim; wraca się klikając logo albo „Start”): najczęstsze czynności i wszystkie działy z krótkim opisem każdego widoku.
+- **Raport kasowy:** przyciski dodawania podzielone na grupy „Przychód” i „Rozchód”, wyróżniony kafelek „Stan kasy”.
+- Na węższym ekranie menu zwija się do ikon, na telefonie przechodzi na dół ekranu (jak w aplikacjach na iPhone'a).
+- Definicja działów, ich opisów i ikon: `SEKCJE` i `IKONY` w `index.html`; kolory: CSS `body[data-sekcja=…]` w części „NOWY WYGLĄD”. Wydruki (raporty, KP/KW, umowy, pisma) się nie zmieniły.
+
 ## Numeracja dokumentów i kasy fiskalne (od 14.12.2026)
 
 - **KP i KW** numerują się od 1 w każdym roku. Rok wynika z **daty dokumentu**, więc zaległe KP z grudnia wpisane w styczniu dostaje kolejny numer grudniowy. Ręczne numery typu „123/1” działają jak dotąd.
