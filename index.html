@@ -476,6 +476,10 @@ a { color:var(--sek-jasny); }
 /* kasa: przyciski w dwóch grupach */
 #appR .grupy { display:flex; flex-wrap:wrap; gap:10px 14px; margin-bottom:16px; }
 #appR .grupa { display:flex; flex-wrap:wrap; align-items:center; gap:6px; padding:6px 8px; border-radius:var(--r); background:var(--pow); border:1px solid var(--brd); }
+#appK .fv-grupa { margin-top:8px; padding:8px 10px; border-radius:8px; border:1px solid color-mix(in srgb, var(--sek) 45%, var(--brd)); background:color-mix(in srgb, var(--sek) 8%, transparent); font-size:13px; min-width:270px; max-width:400px; }
+#appK .fv-grupa > div span { white-space:nowrap; }
+#appK .fv-grupa > div { display:flex; justify-content:space-between; gap:14px; font-variant-numeric:tabular-nums; }
+#appK .fv-grupa > div.razem { border-top:1px solid var(--brd); margin-top:4px; padding-top:4px; font-weight:600; }
 #appR .grupa button.b { padding:6px 10px; }
 #appR .grupa > span { font-size:12px; text-transform:uppercase; letter-spacing:.06em; font-weight:600; margin:0 4px 0 2px; }
 #appR .grupa.plus > span { color:var(--ok); } #appR .grupa.minus > span { color:var(--warn); }
