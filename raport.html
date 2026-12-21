@@ -282,7 +282,7 @@ function pokazFormularz() {
   licz();
 }
 function wypelnij(sz) {
-  $('fData').value = (sz && sz.data) || today();
+  $('fData').value = (sz && sz.data && sz.zap === today()) ? sz.data : today();   // szkic z innego dnia: data wraca na dziś
   $('fNr').value = (sz && sz.nr) || nastepnyNr();
   $('fKw').value = (sz && sz.kwota) || '';
   document.querySelectorAll('[data-g]').forEach(i => i.value = (sz && sz.nom && sz.nom[i.dataset.g]) || '');
@@ -305,7 +305,7 @@ function licz() {
   else if (suma > kw) { st.className = 'nad'; st.innerHTML = `Nadwyżka ${zl(suma - kw)}<small>Nominały ${zl(suma)}, raport ${zl(kw)}</small>`; }
   else { st.className = 'bad'; st.innerHTML = `Brakuje ${zl(kw - suma)}<small>Nominały ${zl(suma)}, raport ${zl(kw)}</small>`; }
   $('blad').classList.add('hidden');
-  try { localStorage.setItem(K_SZKIC, JSON.stringify({data: $('fData').value, nr: $('fNr').value, kwota: $('fKw').value, nom: c})); } catch {}
+  try { localStorage.setItem(K_SZKIC, JSON.stringify({zap: today(), data: $('fData').value, nr: $('fNr').value, kwota: $('fKw').value, nom: c})); } catch {}
   return {c, suma, kw, sb: sb / 100, sm: sm / 100, nb, nm};
 }
 function blad(t) { const b = $('blad'); b.textContent = t; b.classList.remove('hidden'); }
@@ -407,6 +407,8 @@ async function wyslijDobowy() {
   const L = licz(), data = $('fData').value, nr = ($('fNr').value || '').replace(/\D/g, '');
   $('fNr').classList.toggle('err', !nr); $('fKw').classList.toggle('err', !(L.kw > 0));
   if (!data) return blad('Podaj datę.');
+  if (data > today()) return blad('Data raportu jest z przyszłości. Sprawdź datę.');
+  if (data !== today() && !confirm(`Data raportu to ${fmtDate(data)}, a dziś jest ${fmtDate(today())}.\nSprawdź datę na wydruku (linia „OD:”). Wysłać z datą ${fmtDate(data)}?`)) { $('fData').focus(); return; }
   if (!nr) return blad('Podaj numer raportu dobowego (sama liczba, np. 1123).');
   if (!(L.kw > 0)) return blad('Podaj kwotę z raportu dobowego.');
   const jest = RFD_W_KASIE.get(nr);
