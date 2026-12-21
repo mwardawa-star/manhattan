@@ -464,7 +464,9 @@ body.ladowanie #stopka, body.zablokowany #stopka, #shell.hidden ~ #stopka { disp
 #appK table.grid th, #appR table.grid th { background:var(--pow2); color:var(--txt2); font-weight:600; font-size:13px; }
 #appK table.grid th, #appK table.grid td, #appR table.grid th, #appR table.grid td { border-color:#272d37; padding:6px 9px; }
 #appK table.grid tbody tr:nth-child(even), #appR table.grid tbody tr:nth-child(even) { background:#ffffff05; }
-#appK table.grid tbody tr:hover, #appR table.grid tbody tr:hover { background:var(--acc2); }
+#appK table.grid tbody tr:hover, #appR table.grid tbody tr:hover { background:#ffffff0a; }
+#appK table.grid tbody tr.wybrany > td, #appR table.grid tbody tr.wybrany > td { background:color-mix(in srgb, var(--sek) 24%, var(--pow)) !important; }
+#appK table.grid tbody tr.wybrany > td:first-child, #appR table.grid tbody tr.wybrany > td:first-child { box-shadow:inset 4px 0 0 var(--sek); }
 #appR table.grid tfoot th { color:var(--txt); }
 #appK .wrap { border-radius:var(--r); }
 #appR dialog { border-radius:14px; box-shadow:0 20px 60px #000a; }
@@ -3713,7 +3715,27 @@ const SEKCJE = [
     ['R', 'ustawienia', 'Kasa i nominały', 'Kasy fiskalne, nominały, podpis, telefon do SMS']]},
 ];
 const DIR_K = 'Księga udziałów', DIR_R = 'RapKas';
-let aktSekcja = 'kasa';
+let aktSekcja = 'kasa', aktWidok = '';
+/* ---- zaznaczony wiersz tabeli: klik myszą zaznacza wiersz na stałe (zostaje po Alt+Tab i po przeliczeniu tabeli);
+   samo najechanie myszą daje tylko lekkie podświetlenie. Pamięć osobno dla każdego widoku. ---- */
+const wybrane = {};   // widok -> {t: nr tabeli w widoku, k: tekst 1. komórki}
+const kluczWiersza = tr => (tr.cells[0] ? tr.cells[0].textContent.trim() : '') || ('#' + tr.sectionRowIndex);
+function tabeleWidoku() { const a = document.querySelector('#appK:not(.app-off), #appR:not(.app-off)'); return a ? [...a.querySelectorAll('table.grid')] : []; }
+document.addEventListener('click', e => {
+  const tr = e.target.closest('#appK table.grid tbody tr, #appR table.grid tbody tr'); if (!tr || !tr.cells.length) return;
+  const tab = tr.closest('table'), t = tabeleWidoku().indexOf(tab); if (t < 0) return;
+  document.querySelectorAll('tr.wybrany').forEach(x => x !== tr && x.classList.remove('wybrany'));
+  tr.classList.add('wybrany'); wybrane[aktWidok] = {t, k: kluczWiersza(tr)};
+}, true);
+function przywrocWybor() {
+  const w = wybrane[aktWidok]; if (!w) return;
+  const tab = tabeleWidoku()[w.t]; if (!tab || tab.querySelector('tbody tr.wybrany')) return;
+  const tr = [...tab.tBodies].flatMap(b => [...b.rows]).find(r => kluczWiersza(r) === w.k);
+  if (tr) tr.classList.add('wybrany');
+}
+let wyborCzeka = false;
+new MutationObserver(() => { if (wyborCzeka) return; wyborCzeka = true; requestAnimationFrame(() => { wyborCzeka = false; przywrocWybor(); }); })
+  .observe(document.body, {childList: true, subtree: true});
 const el = id => document.getElementById(id);
 function idb() { return new Promise((res, rej) => { const r = indexedDB.open('manhattan', 1);
   r.onupgradeneeded = () => r.result.createObjectStore('kv'); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); }); }
@@ -3764,6 +3786,7 @@ el('marka').onclick = () => otworz('S', 'start');
 window.SHELL = {
   otworz: (a, v) => otworz(a, v),
   zaznacz(app, v) {   // moduł zmienił widok – podświetl właściwą pozycję menu
+    aktWidok = app + '|' + v;
     const s = SEKCJE.find(x => x.poz.some(p => p[0] === app && p[1] === v));
     if (s && s.id !== aktSekcja) { aktSekcja = s.id; rysujMenu(); }
     el('podmenu').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.a === app && b.dataset.v === v));

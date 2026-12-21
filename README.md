@@ -57,6 +57,7 @@ Na ekranie Raport kasowy, obok wyboru miesiąca. Otwierają w nowej karcie (na i
 - **Nagłówek działu** u góry strony: nazwa, jedno zdanie opisu i zakładki z widokami tego działu (przyklejony przy przewijaniu).
 - **Ekran Start** (program otwiera się na nim; wraca się klikając logo albo „Start”): najczęstsze czynności i wszystkie działy z krótkim opisem każdego widoku.
 - **Raport kasowy:** przyciski dodawania podzielone na grupy „Przychód” i „Rozchód”, wyróżniony kafelek „Stan kasy”.
+- **Zaznaczony wiersz:** kliknięcie wiersza tabeli zaznacza go na stałe (kolor działu i pasek z lewej) – zostaje po Alt+Tab, po przeliczeniu tabeli i po powrocie do widoku. Najechanie myszą daje tylko lekkie podświetlenie.
 - Na węższym ekranie menu zwija się do ikon, na telefonie przechodzi na dół ekranu (jak w aplikacjach na iPhone'a).
 - Definicja działów, ich opisów i ikon: `SEKCJE` i `IKONY` w `index.html`; kolory: CSS `body[data-sekcja=…]` w części „NOWY WYGLĄD”. Wydruki (raporty, KP/KW, umowy, pisma) się nie zmieniły.
 
